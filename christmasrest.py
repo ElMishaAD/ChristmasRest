@@ -14,37 +14,36 @@ from tkinter import filedialog, messagebox, ttk
 
 import ai
 import coach
-import training
+import melee_iso
 from slippi_ai import models
 from slippi_ai.gui import settings as slippi
 
 DATA = pathlib.Path(os.environ.get('LOCALAPPDATA') or pathlib.Path.home()) / 'ChristmasRest'
 SETTINGS = DATA / 'settings.json'
+ISO = DATA / 'ChristmasRest.iso'
 SPANISH = {
     'Your files': 'Tus archivos', 'Slippi Dolphin folder': 'Carpeta de Slippi Dolphin', 'Melee ISO (NTSC 1.02)': 'ISO de Melee (NTSC 1.02)',
     'Choose...': 'Elegir...', 'Play against an AI': 'Jugar contra la IA', 'Train': 'Entrenar', 'Analyze my replays': 'Analizar mis replays',
     'You play': 'Tú juegas con', 'The AI plays': 'La IA juega con', 'Play': 'Jugar', 'Stop': 'Parar', 'AI': 'IA', 'Level': 'Nivel',
     'Knows your character': 'Conoce a tu personaje', 'Download': 'Descarga', 'ready': 'lista', 'yes': 'sí',
-    'Easiest first. Pick your character in the game too: you are port 1. Local games only.':
-        'De más fácil a más difícil. Elige también tu personaje en el juego: eres el puerto 1. Solo partidas locales.',
+    'Easiest first. In the game, choose the stage and press A on "Play against the AI". You are port 1.':
+        'De más fácil a más difícil. En el juego, elige escenario y pulsa A en "Jugar contra la IA". Eres el puerto 1.',
     'AIs by vladfi1 (phillip). Never use bots in Slippi Ranked or Unranked.':
         'IAs de vladfi1 (phillip). Nunca uses bots en Ranked ni Unranked de Slippi.',
-    'Opens Training Mode - Community Edition: savestates, frame data, tech chase, ledgedash, edgeguarding and more.\n\n'
-    'The first time, it downloads the official patch and builds the training ISO from yours. Your ISO is not changed.\n'
-    'It needs about 1.4 GB.':
-        'Abre Training Mode - Community Edition: estados guardados, datos de fotogramas, tech chase, ledgedash, edgeguard y más.\n\n'
-        'La primera vez descarga el parche oficial y crea la ISO de entrenamiento a partir de la tuya. Tu ISO no cambia.\n'
-        'Necesita unos 1,4 GB.',
-    'Open Training Mode': 'Abrir Training Mode', 'My Slippi games': 'Mis partidas de Slippi', 'My games against the AI': 'Mis partidas contra la IA',
+    'Opens Melee with the ChristmasRest menu: practice L-cancels and see after each landing if you were early, late or right.\n\n'
+    'The first time, it builds the ChristmasRest ISO from yours. Your ISO is not changed. It needs about 1.4 GB.':
+        'Abre Melee con el menú de ChristmasRest: practica el L-cancel y mira en cada aterrizaje si has pulsado pronto, tarde o bien.\n\n'
+        'La primera vez crea la ISO de ChristmasRest a partir de la tuya. Tu ISO no cambia. Necesita unos 1,4 GB.',
+    'My Slippi games': 'Mis partidas de Slippi', 'My games against the AI': 'Mis partidas contra la IA',
     'Other folder...': 'Otra carpeta...', 'Choose the Slippi Dolphin folder.': 'Elige la carpeta de Slippi Dolphin.',
     'That folder has no Slippi Dolphin.': 'En esa carpeta no está Slippi Dolphin.', 'Choose your Melee ISO.': 'Elige tu ISO de Melee.',
     'That is not an unmodified Melee NTSC 1.02 ISO.': 'Esa no es una ISO de Melee NTSC 1.02 sin modificar.',
     'Close Dolphin first.': 'Cierra antes Dolphin.', 'Choose an AI from the list.': 'Elige una IA de la lista.',
     'Checking your ISO...': 'Comprobando tu ISO...', 'Loading the list of AIs...': 'Cargando la lista de IAs...',
-    'Downloading {}: {:.0f}%': 'Descargando {}: {:.0f}%', 'Building the training ISO...': 'Creando la ISO de entrenamiento...',
+    'Downloading {}: {:.0f}%': 'Descargando {}: {:.0f}%', 'Preparing the ChristmasRest ISO...': 'Preparando la ISO de ChristmasRest...',
     'Playing. Close Dolphin or press Stop to finish.': 'Jugando. Cierra Dolphin o pulsa Parar para terminar.',
     'The AI is too slow on this PC: it will play badly.': 'La IA va demasiado lenta en este PC: jugará mal.',
-    'Reading replays...': 'Leyendo replays...', 'Ready.': 'Listo.', 'Training Mode is open.': 'Training Mode está abierto.',
+    'Reading replays...': 'Leyendo replays...', 'Ready.': 'Listo.', 'ChristmasRest is open in Dolphin.': 'ChristmasRest está abierto en Dolphin.',
     'Game finished.': 'Partida terminada.', 'Something failed: {}': 'Algo ha fallado: {}',
     '{} AIs': '{} IAs',
 }
@@ -141,7 +140,7 @@ class App:
     self.stop_button.pack(side='right')
     self.play_button = ttk.Button(top, text=t('Play'), command=self.play)
     self.play_button.pack(side='right', padx=6)
-    ttk.Label(page, text=t('Easiest first. Pick your character in the game too: you are port 1. Local games only.')).pack(anchor='w', pady=(8, 2))
+    ttk.Label(page, text=t('Easiest first. In the game, choose the stage and press A on "Play against the AI". You are port 1.')).pack(anchor='w', pady=(8, 2))
     ttk.Label(page, text=t('AIs by vladfi1 (phillip). Never use bots in Slippi Ranked or Unranked.')).pack(anchor='w', pady=(0, 6))
     box = ttk.Frame(page)
     box.pack(fill='both', expand=True)
@@ -157,10 +156,9 @@ class App:
 
   def build_training(self, page):
     ttk.Label(page, justify='left', wraplength=760, text=t(
-        'Opens Training Mode - Community Edition: savestates, frame data, tech chase, ledgedash, edgeguarding and more.\n\n'
-        'The first time, it downloads the official patch and builds the training ISO from yours. Your ISO is not changed.\n'
-        'It needs about 1.4 GB.')).pack(anchor='w')
-    self.train_button = ttk.Button(page, text=t('Open Training Mode'), command=self.train)
+        'Opens Melee with the ChristmasRest menu: practice L-cancels and see after each landing if you were early, late or right.\n\n'
+        'The first time, it builds the ChristmasRest ISO from yours. Your ISO is not changed. It needs about 1.4 GB.')).pack(anchor='w')
+    self.train_button = ttk.Button(page, text=t('Train'), command=self.train)
     self.train_button.pack(anchor='w', pady=12)
 
   def build_coach(self, page):
@@ -264,6 +262,12 @@ class App:
     if ai.dolphin_running():
       raise Problem('Close Dolphin first.')
 
+  def prepare_iso(self, dolphin, iso, mine, theirs, against_ai):
+    self.say(t('Preparing the ChristmasRest ISO...'))
+    melee_iso.build(iso, dolphin, ISO)
+    order = list(ai.CHARACTERS)
+    melee_iso.configure(ISO, order.index(mine), order.index(theirs), against_ai, coach.spanish)
+
   def key(self, name):
     return next(k for k, v in ai.CHARACTERS.items() if v == name)
 
@@ -289,19 +293,21 @@ class App:
     if not chosen:
       self.status.set(t('Choose an AI from the list.'))
       return
-    model, character = self.models[chosen[0]], self.key(self.theirs.get())
+    model, mine, theirs = self.models[chosen[0]], self.key(self.mine.get()), self.key(self.theirs.get())
     dolphin, iso = self.dolphin.get(), self.iso.get()
 
     def job():
       self.check_files(dolphin, iso)
       documents().mkdir(parents=True, exist_ok=True)
-      return models.download(model, lambda got, size: self.say(t('Downloading {}: {:.0f}%', model.name, 100 * got / size)))
+      path = models.download(model, lambda got, size: self.say(t('Downloading {}: {:.0f}%', model.name, 100 * got / size)))
+      self.prepare_iso(dolphin, iso, mine, theirs, True)
+      return path
 
     def done(path):
       self.save()
       self.table.set(model.sha256, 'download', t('ready'))
       self.log = []
-      self.session = ai.start(dolphin, iso, path, model.delay, character, documents())
+      self.session = ai.start(dolphin, str(ISO), path, model.delay, theirs, documents())
       self.status.set(t('Playing. Close Dolphin or press Stop to finish.'))
     self.work('Checking your ISO...', job, done)
 
@@ -323,16 +329,16 @@ class App:
     self.buttons()
 
   def train(self):
-    dolphin, iso = self.dolphin.get(), self.iso.get()
+    dolphin, iso, mine, theirs = self.dolphin.get(), self.iso.get(), self.key(self.mine.get()), self.key(self.theirs.get())
 
     def job():
       self.check_files(dolphin, iso)
-      self.say(t('Building the training ISO...'))
-      return training.play(dolphin, training.build(iso, DATA))
+      self.prepare_iso(dolphin, iso, mine, theirs, False)
+      melee_iso.play(dolphin, ISO)
 
     def done(_):
       self.save()
-      self.status.set(t('Training Mode is open.'))
+      self.status.set(t('ChristmasRest is open in Dolphin.'))
     self.work('Checking your ISO...', job, done)
 
   def analyze_other(self):

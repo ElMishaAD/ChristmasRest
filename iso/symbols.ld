@@ -1,0 +1,26 @@
+/* Where Melee NTSC 1.02 keeps what we use */
+DevText_Create = 0x80302834;
+DevText_Erase = 0x80302BB0;
+DevText_GetGObj = 0x80301FB4;
+DevText_HideCursor = 0x80302AB0;
+DevText_Printf = 0x80302D4C;
+DevText_SetBGColor = 0x80302B90;
+DevText_SetCursorXY = 0x80302A3C;
+DevText_SetScale = 0x80302B10;
+DevText_SetTextColor = 0x80302B64;
+DevText_Show = 0x80302810;
+DevText_StoreColorIndex = 0x80302B48;
+HSD_PadCopyStatus = 0x804C20BC;
+Player_GetEntity = 0x80034110;
+gmVsMelee_VsExitInfo = 0x80479D98;
+gm_801A4510 = 0x801A4510;
+gm_801A4B60 = 0x801A4B60;
+gm_ChangeGameModeAfterCurrentScene = 0x801A42F8;
+gm_GetAllGameModes = 0x801A50AC;
+gm_GetAllGameScenes = 0x801A50A0;
+gm_LoadAnnouncer = 0x80168FC4;
+gm_SetupAllPlayerDefaults = 0x80167A14;
+gm_SetupRulesDefaults = 0x80167A64;
+lbAudioAx_80024030 = 0x80024030;
+memcpy = 0x800031F4;
+memset = 0x80003100;
