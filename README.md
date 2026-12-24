@@ -14,7 +14,7 @@ PRACTICE THIS FIRST
 
 ## Use it
 
-Download `MeleeReplayCoach.exe` and double-click it. It reads your 200 newest replays from `Documents/Slippi` and works
+Download the zip from Releases, extract it and double-click `MeleeReplayCoach.exe`. It reads your 200 newest replays from `Documents/Slippi` and works
 out who you are from the connect code that shows up the most. You can also drag a replay or a folder onto it.
 
 - No Melee ISO needed. Everything runs on your PC: it never connects to the internet or changes your replays.
@@ -57,7 +57,7 @@ pyinstaller --onefile --console --name MeleeReplayCoach coach.py
 
 Lee tus replays de Slippi y te dice **por qué pierdes y qué practicar primero**.
 
-Descarga `MeleeReplayCoach.exe` y haz doble clic. Lee tus 200 replays más recientes de `Documentos/Slippi` y sabe quién
+Descarga el zip de Releases, descomprímelo y haz doble clic en `MeleeReplayCoach.exe`. Lee tus 200 replays más recientes de `Documentos/Slippi` y sabe quién
 eres por el código de Slippi que más se repite. También puedes arrastrarle un replay o una carpeta.
 
 - No necesita la ISO de Melee. Todo ocurre en tu PC: no se conecta a internet ni modifica tus replays.
@@ -69,4 +69,4 @@ eres por el código de Slippi que más se repite. También puedes arrastrarle un
 ## Credits
 
 Replays are read with [peppi-py](https://github.com/hohav/peppi-py). Not affiliated with Nintendo or Project Slippi.
-MIT license; the libraries inside the .exe keep their own.
+MIT license; the libraries inside the .exe keep their own, see `THIRD_PARTY_LICENSES.txt`.
