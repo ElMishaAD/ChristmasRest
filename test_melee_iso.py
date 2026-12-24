@@ -17,7 +17,7 @@ assert melee_iso.CODE.read_bytes().count(melee_iso.SETUP) == 1
 # Inserted code ends by jumping back to just after where it was called
 dol = bytearray(melee_iso.DOL_SIZE)
 sites = {0x80343090: 0x40820010, 0x80343094: 0x3C60804F, 0x80343098: 0x38630C00, 0x803430B0: 0x40820030, 0x801601A8: 0x48044369,
-         0x801BFA20: 0x887F0004, 0x801B08F8: 0x38600001, 0x801B096C: 0x38600001}
+         0x801AF700: 0x40820018, 0x801BFA20: 0x887F0004, 0x801B08F8: 0x38600001, 0x801B096C: 0x38600001}
 struct.pack_into('>I', dol, 0, 0x100)
 struct.pack_into('>I', dol, 72, 0x80003100)
 struct.pack_into('>I', dol, 144, 0x400000)

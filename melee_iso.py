@@ -75,6 +75,7 @@ def patch(dol, code, codes):
   put(0x80343098, 0x38630C00, 0x38630000 | end & 0xFFFF)
   put(0x803430B0, 0x40820030, 0x48000030)  # and never move it back to the end of the stack
   put(0x801601A8, 0x48044369, 0x48000001 | (BASE - 0x801601A8) & 0x3FFFFFC)  # start through christmasrest_boot
+  put(0x801AF700, 0x40820018, 0x40820AAC)  # no usable memory card: go on without saving instead of waiting for A
   put(0x801BFA20, 0x887F0004, 0x38600006)  # after the memory card check: straight to our menu
   put(0x801B08F8, 0x38600001, 0x38600006)  # title screen: go to our mode, not to the main menu
   put(0x801B096C, 0x38600001, 0x38600006)
@@ -126,4 +127,5 @@ def configure(iso, character, rival, ai, spanish):
 
 def play(dolphin_path, iso):
   exe = next(p for p in pathlib.Path(dolphin_path).glob('*.exe') if 'dolphin' in p.name.lower())
-  return subprocess.Popen([str(exe), '-e', str(iso)], cwd=dolphin_path)
+  # -b: closing the game closes Dolphin, instead of leaving its game list, where the normal Melee can go online
+  return subprocess.Popen([str(exe), '-b', '-e', str(iso)], cwd=dolphin_path)
