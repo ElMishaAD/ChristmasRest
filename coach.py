@@ -370,6 +370,8 @@ def run(args):
     codes = Counter(c for g in games for c in map(code_of, g.start.players) if c)
     if codes:
       code = codes.most_common(1)[0][0]
+    elif games and not (sys.stdin and sys.stdin.isatty()):  # nobody to ask
+      port = 1
     elif games:
       answer = input(t('These replays have no connect codes. Which port are you (1-4)? ')).strip()
       port = int(answer) if answer in ('1', '2', '3', '4') else 1
