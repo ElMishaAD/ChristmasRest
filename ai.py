@@ -3,9 +3,7 @@ import json
 import os
 import subprocess
 
-import melee
-import onnxruntime
-from slippi_ai import models, onnx_policies, session, utils
+from slippi_ai import models, session
 from slippi_ai.gui import runner
 
 CHARACTERS = {
@@ -13,12 +11,12 @@ CHARACTERS = {
     'CPTFALCON': 'Captain Falcon', 'POPO': 'Ice Climbers', 'PIKACHU': 'Pikachu', 'YOSHI': 'Yoshi', 'SAMUS': 'Samus',
     'LUIGI': 'Luigi', 'DOC': 'Dr. Mario', 'GANONDORF': 'Ganondorf', 'MARIO': 'Mario', 'DK': 'Donkey Kong',
     'LINK': 'Link', 'YLINK': 'Young Link', 'NESS': 'Ness', 'BOWSER': 'Bowser', 'KIRBY': 'Kirby', 'MEWTWO': 'Mewtwo',
-    'ZELDA': 'Zelda', 'PICHU': 'Pichu', 'GAMEANDWATCH': 'Game & Watch', 'ROY': 'Roy'}
+    'ZELDA': 'Zelda', 'PICHU': 'Pichu', 'GAMEANDWATCH': 'Game and Watch', 'ROY': 'Roy'}
 
-WITHOUT_AI = ['Bowser', 'Kirby', 'Mewtwo', 'Zelda', 'Pichu', 'Game & Watch', 'Roy']  # nobody has published one yet
+WITHOUT_AI = ['Bowser', 'Kirby', 'Mewtwo', 'Zelda', 'Pichu', 'Game and Watch', 'Roy']  # nobody has published one yet
 
 
-def _without_account(run):
+def without_account(run):
   """Deletes the Slippi login from the temporary Dolphin folder, so a bot can never go online."""
   def wrapped(console, *args, **kwargs):
     home = console._get_dolphin_home_path()
@@ -32,14 +30,14 @@ def _without_account(run):
   return wrapped
 
 
-def _play(config, stop_event, log_queue):
-  onnxruntime.disable_telemetry_events()
-  melee.Console.run = _without_account(melee.Console.run)
+def _serve(config, stop_event, log_queue):
+  import game  # only the game's own process needs it
+  session.run_session = game.serve
   _session_main(config, stop_event, log_queue)
 
 
 _session_main = runner._child_main
-runner._child_main = _play  # SessionProcess starts whatever this is
+runner._child_main = _serve  # SessionProcess starts whatever this is
 
 
 def opponents(mine, theirs, refresh=True):
@@ -59,20 +57,6 @@ def dolphin_running():
   return any('dolphin' in line.split('","')[0].lower() for line in tasks.splitlines())
 
 
-def configure(dolphin_path, iso, model_path, delay, character, replays):
-  """You are port 1, the AI is port 2."""
-  players = {port: utils.map_nt(lambda flag: flag.default, session.player_flags()) for port in session.PORTS}
-  players[1]['type'] = 'human'
-  players[2].update(type='ai', character=melee.Character[character])
-  players[2]['ai']['path'] = model_path
-  players[2]['ai']['onnx']['providers'] = [onnx_policies.CPU]
-  config = session.default_dolphin_config()
-  config.path, config.iso = dolphin_path, iso
-  config.online_delay = min(config.online_delay, delay)
-  config.copy_home_directory, config.fullscreen = True, None  # keep the player's controller and video settings
-  config.save_replays, config.replay_dir = True, str(replays)
-  return session.SessionConfig(players=players, dolphin=config)
-
-
-def start(*args):
-  return runner.SessionProcess(configure(*args))
+def start(**config):
+  """dolphin, iso, replays, data: paths; spanish."""
+  return runner.SessionProcess(config)

@@ -1,25 +1,45 @@
 // ChristmasRest: our own mode inside Melee. It takes the place of the game's unused debug mode.
 #include "melee.h"
 
-// The program writes this into the ISO before it opens it; characters are positions in CHARACTERS
-volatile struct { u32 magic[2]; int character, rival, ai, spanish; } setup = {{0x43524953, 0x45545550}};
-#define T(english, spanish_text) (setup.spanish ? spanish_text : english)
+// The program on the PC and the game talk through this. The program finds it by its first two words.
+enum { LINES = 12, WIDTH = 46, DRILLS_MAX = 40 };
+volatile struct {
+  u32 magic[2];
+  int spanish, character, rival;          // the program writes these into the ISO before it opens it
+  u32 beat;                               // it goes up while the program is there
+  int ask, mine, theirs, item, port;      // what the game wants; ask_id goes up last
+  u32 ask_id, answer_id;                  // answered when both are the same
+  int state, total;
+  char line[WIDTH], rows[LINES][WIDTH];
+  int best[DRILLS_MAX];                   // best streak of each exercise; the program keeps it between days
+} mail = {{0x43524953, 0x4D41494C}};
+enum { ASK_NOTHING, ASK_MODELS, ASK_LOAD, ASK_COACH };
+enum { DONE, WORKING, FAILED };
+#define T(english, spanish_text) (mail.spanish ? spanish_text : english)
 
 // Same order as CHARACTERS in ai.py
 static const struct { s8 kind; const char *name; } CHARACTERS[] = {
   {2, "Fox"}, {20, "Falco"}, {9, "Marth"}, {19, "Sheik"}, {15, "Jigglypuff"}, {12, "Peach"}, {0, "C. Falcon"}, {14, "Ice Climbers"},
   {13, "Pikachu"}, {17, "Yoshi"}, {16, "Samus"}, {7, "Luigi"}, {22, "Dr. Mario"}, {25, "Ganondorf"}, {8, "Mario"}, {1, "Donkey Kong"},
   {6, "Link"}, {21, "Young Link"}, {11, "Ness"}, {5, "Bowser"}, {4, "Kirby"}, {10, "Mewtwo"}, {18, "Zelda"}, {24, "Pichu"},
-  {3, "Game & Watch"}, {23, "Roy"}};
-static const struct { u16 kind; const char *name; } STAGES[] = {
-  {0x20, "Final Destination"}, {0x1F, "Battlefield"}, {0x1C, "Dream Land"}, {0x08, "Yoshi's Story"}, {0x02, "Fountain"}, {0x03, "Pokemon Stadium"}};
+  {3, "Game and Watch"}, {23, "Roy"}};
+enum { FOX, FALCO, MARTH };
+static const struct { u16 kind; float edge; const char *name; } STAGES[] = {
+  {0x20, 85.57f, "Final Destination"}, {0x1F, 68.4f, "Battlefield"}, {0x1C, 77.27f, "Dream Land"}, {0x08, 56.0f, "Yoshi's Story"},
+  {0x02, 63.35f, "Fountain"}, {0x03, 87.75f, "Pokemon Stadium"}};
+enum { FD, BATTLEFIELD };
 #define COUNT(a) ((int)(sizeof(a) / sizeof(a[0])))
-enum { ROW_TRAIN, ROW_AI, ROW_CHARACTER, ROW_RIVAL, ROW_STAGE, ROW_VS, ROW_MELEE, ROWS };
 
-static int row, character, rival, stage;
-static DevText *text;
-static u8 letters[2 * 44 * 14];
+static int character, rival, stage, port, drill;
+static int seen_stage;  // the one being played
 static Match match;
+
+// Text
+
+enum { WHITE, GREEN, RED, GOLD, GREY };
+static DevText *text;
+static u8 letters[2 * 48 * 20];
+#define PRINT(color, x, y, ...) (DevText_StoreColorIndex(text, color), DevText_SetCursorXY(text, x, y), DevText_Printf(text, __VA_ARGS__))
 
 static void panel(int x, int y, int w, int h) {
   text = DevText_Create(20, x, y, w, h, letters);
@@ -28,75 +48,234 @@ static void panel(int x, int y, int w, int h) {
   DevText_HideCursor(text);
   DevText_SetScale(text, 11, 18);
   DevText_SetBGColor(text, (Color){0x12, 0x3A, 0x28, 0xD0});
-  static const Color colors[] = {{255, 255, 255, 255}, {120, 255, 150, 255}, {255, 110, 110, 255}, {255, 220, 110, 255}};
-  for (int i = 0; i < 4; i++) {
+  static const Color colors[] = {{255, 255, 255, 255}, {120, 255, 150, 255}, {255, 110, 110, 255}, {255, 220, 110, 255}, {150, 175, 160, 255}};
+  for (int i = 0; i < COUNT(colors); i++) {
     DevText_StoreColorIndex(text, i);
     DevText_SetTextColor(text, colors[i]);
   }
 }
-enum { WHITE, GREEN, RED, GOLD };
-#define PRINT(color, x, y, ...) (DevText_StoreColorIndex(text, color), DevText_SetCursorXY(text, x, y), DevText_Printf(text, __VA_ARGS__))
 
-static u32 pressed(int *port) {
-  for (int i = 0; i < (setup.ai ? 1 : 4); i++)  // the AI holds port 2: it must not move the menu
-    if (!HSD_PadCopyStatus[i].err && HSD_PadCopyStatus[i].pressed) {
-      *port = i;
-      return HSD_PadCopyStatus[i].pressed;
-    }
-  return 0;
+#include "drills.c"
+
+// Talking to the program
+
+static int silent;  // frames since the program last showed up
+static u32 last_beat;
+
+static int program_open(void) {
+  if (mail.beat != last_beat) last_beat = mail.beat, silent = 0;
+  else if (silent < 1000) silent++;
+  return last_beat && silent < 180;
 }
+
+static void ask(int what, int item) {
+  mail.ask = what;
+  mail.mine = character;
+  mail.theirs = rival;
+  mail.item = item;
+  mail.port = port + 1;
+  mail.state = WORKING;
+  mail.ask_id = mail.ask_id + 1;
+}
+static int answered(void) { return mail.answer_id == mail.ask_id; }
 
 // Menu
 
-static int port, choice, leaving;
+enum { MAIN, MODELS, TRAINING, COACH };
+enum { START_NOTHING, START_AI, START_DRILL, START_VERSUS, START_MELEE };
+static int page, cursor, top, choice, leaving, loading, was_open;
+static int spot[4];  // where the cursor was in each page
+static int models;   // how many the program has for these characters
+
+static u32 pressed(void) {
+  for (int i = 0; i < 4; i++) {
+    Pad *p = &HSD_PadCopyStatus[i];
+    if (i == 1 && was_open) continue;  // the program holds this port for the AI
+    if (!p->err && (p->pressed || p->repeat)) {
+      port = i;
+      return p->pressed | (p->repeat & (UP | DOWN | LEFT | RIGHT | STICK_UP | STICK_DOWN | STICK_LEFT | STICK_RIGHT));
+    }
+  }
+  return 0;
+}
+
+static void row(int y, int selected, const char *name, const char *value, int choosable) {
+  PRINT(selected ? GOLD : WHITE, 1, y, choosable ? "%c %-12s < %s >" : "%c %-12s %s", selected ? '>' : ' ', name, value);
+}
+static int line_color(void) { return mail.state == FAILED ? RED : GREEN; }
 
 static void draw_menu(void) {
   if (!text) return;
   DevText_Erase(text);
-  PRINT(RED, 11, 0, "C H R I S T M A S R E S T");
-#define ROW(n, format, ...) PRINT(row == (n) ? GOLD : WHITE, 2, 2 + (n) + ((n) > ROW_AI) + ((n) > ROW_STAGE), format, row == (n) ? '>' : ' ', ##__VA_ARGS__)
-  ROW(ROW_TRAIN, T("%c Practice L-cancels", "%c Entrenar L-cancel"));
-  if (setup.ai) ROW(ROW_AI, T("%c Play against the AI", "%c Jugar contra la IA"));
-  else ROW(ROW_AI, T("%c AI: press Play in the program", "%c IA: pulsa Jugar en el programa"));
-  ROW(ROW_CHARACTER, T("%c Character  < %s >", "%c Personaje  < %s >"), CHARACTERS[character].name);
-  if (setup.ai) ROW(ROW_RIVAL, T("%c Rival        %s (AI)", "%c Rival        %s (IA)"), CHARACTERS[rival].name);
-  else ROW(ROW_RIVAL, "%c Rival      < %s >", CHARACTERS[rival].name);
-  ROW(ROW_STAGE, T("%c Stage      < %s >", "%c Escenario  < %s >"), STAGES[stage].name);
-  if (!setup.ai) {
-    ROW(ROW_VS, T("%c Versus", "%c Combate (VS)"));
-    ROW(ROW_MELEE, T("%c Melee menu", "%c Menu de Melee"));
+  PRINT(RED, 12, 0, "C H R I S T M A S R E S T");
+  const char *back = T("B: back", "B: volver");
+  if (page == MAIN) {
+    row(3, cursor == 0, "AI Training", "", 0);
+    row(5, cursor == 1, "Training", "", 0);
+    row(7, cursor == 2, T("Replay coach", "Coach replays"), "", 0);
+    row(9, cursor == 3, T("Versus", "Combate (VS)"), "", 0);
+    row(11, cursor == 4, T("Melee menu", "Menu de Melee"), "", 0);
+    static const char *const HELP[][2] = {
+      {"Fight an AI of the level you choose", "Lucha contra una IA del nivel que elijas"},
+      {"Exercises that tell you what went wrong", "Ejercicios que te dicen en que fallas"},
+      {"Why you lose, from your own Slippi games", "Por que pierdes, segun tus partidas de Slippi"},
+      {"Local matches, as always", "Combates locales, como siempre"},
+      {"Everything else in the game", "Todo lo demas del juego"}};
+    PRINT(GREEN, 2, 15, "%s", HELP[cursor][!!mail.spanish]);
+    if (!was_open && (cursor == 0 || cursor == 2)) PRINT(RED, 2, 17, "%s", T("Needs the ChristmasRest program open", "Necesita el programa ChristmasRest abierto"));
+  } else if (page == MODELS) {
+    row(2, cursor == 0, T("You", "Tu"), CHARACTERS[character].name, 1);
+    row(3, cursor == 1, T("AI", "IA"), CHARACTERS[rival].name, 1);
+    row(4, cursor == 2, T("Stage", "Escenario"), STAGES[stage].name, 1);
+    PRINT(GREY, 2, 6, "%s", T("  Easiest first           ELO   W-L", "  De facil a dificil      ELO   G-P"));
+    if (!was_open) PRINT(RED, 2, 8, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
+    else if (answered() || loading) {
+      for (int i = 0; i < 10 && top + i < mail.total; i++) {
+        int here = cursor == 3 + top + i;
+        PRINT(here ? GOLD : WHITE, 1, 7 + i, "%c %s", here ? '>' : ' ', (char *)mail.rows[i]);
+      }
+    }
+    PRINT(line_color(), 2, 18, "%s", (char *)mail.line);
+    PRINT(GREY, 2, 19, "%s   %s", T("A: play", "A: jugar"), back);
+  } else if (page == TRAINING) {
+    row(2, cursor == 0, T("You", "Tu"), CHARACTERS[character].name, 1);
+    row(3, cursor == 1, T("Rival", "Rival"), CHARACTERS[rival].name, 1);
+    row(4, cursor == 2, T("Stage", "Escenario"), STAGES[stage].name, 1);
+    for (int i = 0; i < 11 && top + i < COUNT(DRILLS); i++) {
+      const Drill *d = &DRILLS[top + i];
+      int here = cursor == 3 + top + i;
+      PRINT(here ? GOLD : WHITE, 1, 6 + i, "%c %-24s", here ? '>' : ' ', d->name[!!mail.spanish]);
+      if (mail.best[top + i]) PRINT(GREEN, 30, 6 + i, T("best %d", "mejor %d"), mail.best[top + i]);
+    }
+    if (cursor > 2) {
+      const Drill *d = &DRILLS[cursor - 3];
+      if (d->ai && mail.line[0]) PRINT(line_color(), 2, 18, "%s", (char *)mail.line);
+      else PRINT(GREEN, 2, 18, "%s", d->help[!!mail.spanish]);
+      if (d->ai && !was_open) PRINT(RED, 2, 19, "%s", T("Needs the ChristmasRest program open", "Necesita el programa ChristmasRest abierto"));
+      else PRINT(GREY, 2, 19, "%s", back);
+    }
+  } else {
+    row(2, cursor == 0, T("Games", "Partidas"), mail.item >> 16 ? T("against the AI", "contra la IA") : "Slippi", 1);
+    if (!was_open) PRINT(RED, 2, 4, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
+    else if (answered() && mail.state == DONE)
+      for (int i = 0; i < LINES; i++) PRINT(mail.rows[i][0] == ' ' ? WHITE : GOLD, 1, 4 + i, "%s", (char *)mail.rows[i]);
+    PRINT(line_color(), 2, 18, "%s", (char *)mail.line);
+    PRINT(GREY, 2, 19, T("Up/down: read    %s", "Arriba/abajo: leer    %s"), back);
   }
-  PRINT(GREEN, 2, 12, T("A: choose    Left/right: change", "A: elegir    Izquierda/derecha: cambiar"));
+}
+
+static int rows_in_page(void) {
+  if (page == MAIN) return 5;
+  if (page == MODELS) {
+    if (answered() && mail.state == DONE) models = mail.total;
+    return 3 + (was_open ? models : 0);
+  }
+  return 3 + COUNT(DRILLS);
+}
+
+static void open_page(int next) {
+  spot[page] = cursor;
+  page = next;
+  cursor = spot[page];
+  top = 0;
+  mail.line[0] = 0;
+  if (page == MODELS) cursor = cursor > 2 ? 3 : cursor, ask(ASK_MODELS, 0);
+  if (page == TRAINING && cursor > 13) top = cursor - 13;
+  if (page == COACH) cursor = 0, ask(ASK_COACH, 0);
 }
 
 static void menu_enter(void *unused) {
-  leaving = 0;
-  panel(78, 100, 44, 14);
+  leaving = loading = 0;
+  mail.ask = ASK_NOTHING;
+  panel(56, 60, 48, 20);
+  if (page == MODELS) ask(ASK_MODELS, top);
+  if (page == COACH) ask(ASK_COACH, 0);
   draw_menu();
 }
 
+static void leave(int with) {
+  choice = with;
+  lbAudioAx_80024030(1);
+  leaving = 1;
+}
+
 static void menu_frame(void) {
+  static u32 last_answer;
+  static int last_state;
+  static char last_line;
   if (leaving) {  // Zelda starts as Sheik if A is still held when the match loads
     if (!(HSD_PadCopyStatus[port].held & BTN_A)) gm_801A4B60();
     return;
   }
-  u32 p = pressed(&port);
+  int open = program_open(), changed = open != was_open;
+  if (open && !was_open) {
+    was_open = 1;
+    if (page == MODELS || page == COACH) ask(page == MODELS ? ASK_MODELS : ASK_COACH, 0);
+  }
+  was_open = open;
+  char sum = 0;  // the program changed its message
+  for (int i = 0; i < WIDTH; i++) sum = sum * 31 + mail.line[i];
+  if (mail.answer_id != last_answer || mail.state != last_state || sum != last_line) changed = 1;
+  last_answer = mail.answer_id, last_state = mail.state, last_line = sum;
+
+  u32 p = pressed();
   int move = !!(p & (DOWN | STICK_DOWN)) - !!(p & (UP | STICK_UP));
   int side = !!(p & (RIGHT | STICK_RIGHT)) - !!(p & (LEFT | STICK_LEFT));
-  int rows = setup.ai ? ROW_VS : ROWS;  // the AI only knows our own matches
-  if (move) row = (row + move + rows) % rows;
-  int *who = row == ROW_CHARACTER ? &character : row == ROW_RIVAL && !setup.ai ? &rival : 0;
-  if (side && who) *who = (*who + side + COUNT(CHARACTERS)) % COUNT(CHARACTERS);
-  if (side && row == ROW_STAGE) stage = (stage + side + COUNT(STAGES)) % COUNT(STAGES);
-  int chosen = row == ROW_CHARACTER || row == ROW_RIVAL || row == ROW_STAGE ? (setup.ai ? ROW_AI : ROW_TRAIN) : row;
-  if (p & (BTN_A | BTN_START) && (chosen != ROW_AI || setup.ai)) {
-    choice = chosen;
-    lbAudioAx_80024030(1);
-    leaving = 1;
-  } else if (move || side) {
-    lbAudioAx_80024030(2);
+  if (loading) {
+    if (p & BTN_B) loading = 0, mail.ask = ASK_NOTHING, ask(ASK_MODELS, top), lbAudioAx_80024030(0);
+    else if (!open) loading = 0;
+    else if (answered() && mail.state == DONE) leave(loading), loading = 0;
+    else if (answered() && mail.state == FAILED) loading = 0;
+    else if (!changed) return;
     draw_menu();
+    return;
   }
+  if (p & BTN_B && page != MAIN) {
+    lbAudioAx_80024030(0);
+    mail.ask = ASK_NOTHING;
+    open_page(MAIN);
+    draw_menu();
+    return;
+  }
+  if (page == COACH) {
+    int source = mail.item >> 16, first = mail.item & 0xFFFF;
+    if (side) ask(ASK_COACH, (source ^ 1) << 16);
+    else if (move && answered() && mail.state == DONE) {
+      int next = first + move * (LINES - 2);
+      if (next < 0) next = 0;
+      if (next < mail.total && next != first) ask(ASK_COACH, source << 16 | next);
+    }
+    if (move || side) lbAudioAx_80024030(2);
+    if (move || side || changed) draw_menu();
+    return;
+  }
+  int rows = rows_in_page();
+  if (cursor >= rows) cursor = rows - 1;
+  if (move) cursor = (cursor + move + rows) % rows;
+  int window = page == MODELS ? 10 : 11, first = top;
+  if (cursor - 3 < top) top = cursor > 3 ? cursor - 3 : 0;
+  if (cursor - 3 >= top + window) top = cursor - 2 - window;
+  if (page != MAIN && side) {
+    int *who = cursor == 0 ? &character : cursor == 1 ? &rival : 0;
+    if (who) *who = (*who + side + COUNT(CHARACTERS)) % COUNT(CHARACTERS), mail.character = character, mail.rival = rival, mail.line[0] = 0;
+    if (cursor == 2) stage = (stage + side + COUNT(STAGES)) % COUNT(STAGES);
+    if (page == MODELS && who) top = models = 0, ask(ASK_MODELS, 0);
+  }
+  if (page == MODELS && top != first) ask(ASK_MODELS, top);
+  if (p & (BTN_A | BTN_START)) {
+    if (page == MAIN) {
+      if (cursor < 3) lbAudioAx_80024030(1), open_page(1 + cursor);
+      else leave(cursor == 3 ? START_VERSUS : START_MELEE);
+    } else if (cursor > 2 && page == MODELS) {
+      if (open && answered() && mail.state == DONE) lbAudioAx_80024030(1), ask(ASK_LOAD, cursor - 3), loading = START_AI;
+    } else if (cursor > 2) {
+      drill = cursor - 3;
+      if (!DRILLS[drill].ai) leave(START_DRILL);
+      else if (open) lbAudioAx_80024030(1), ask(ASK_LOAD, -1), loading = START_DRILL;
+    }
+    changed = 1;
+  } else if (move || side) lbAudioAx_80024030(2);
+  if (changed || move || side) draw_menu();
 }
 
 static Mode *vs, melee_vs;
@@ -104,101 +283,43 @@ static State ai_states[2];
 
 static void menu_exit(State *state) {
   *vs = melee_vs;
-  if (choice == ROW_AI) {
+  if (choice == START_AI || (choice == START_DRILL && DRILLS[drill].ai)) {
     vs->load = vs->unload = 0;
     vs->states = ai_states;
     gm_ChangeGameModeAfterCurrentScene(MODE_VS);
   }
-  if (choice == ROW_VS) gm_ChangeGameModeAfterCurrentScene(MODE_VS);
-  if (choice == ROW_MELEE) gm_ChangeGameModeAfterCurrentScene(MODE_MENU);
-}
-
-// L-cancel exercise. fp+0x67F is the game's own count of frames since the last L, R or Z: it cancels when it is under 7.
-
-enum { NONE, GOOD, EARLY, LATE, NEVER };
-struct { u32 magic; int tries, good, streak, best, result, frames; } lcancel = {0x43524C43};
-static int last_state, air, waiting;
-
-static void score(int result, int frames) {
-  lcancel.result = result;
-  lcancel.frames = frames;
-  lcancel.tries++;
-  lcancel.streak = result == GOOD ? lcancel.streak + 1 : 0;
-  lcancel.good += result == GOOD;
-  if (lcancel.streak > lcancel.best) lcancel.best = lcancel.streak;
-}
-
-static void draw_lcancel(void) {
-  if (!text) return;
-  DevText_Erase(text);
-  switch (lcancel.result) {
-    case NONE: PRINT(WHITE, 1, 0, "%s", T("Do an aerial, press L, R or Z to land", "Haz un aereo y pulsa L, R o Z al caer")); break;
-    case GOOD: PRINT(GREEN, 1, 0, T("GOOD: %d frames before landing", "BIEN: %d fotogramas antes del suelo"), lcancel.frames); break;
-    case EARLY: PRINT(RED, 1, 0, T("EARLY: %d before. The limit is 6", "PRONTO: %d antes. El maximo es 6"), lcancel.frames); break;
-    case LATE: PRINT(RED, 1, 0, T("LATE: %d after landing", "TARDE: %d despues de caer"), lcancel.frames); break;
-    case NEVER: PRINT(RED, 1, 0, "%s", T("YOU DID NOT PRESS L, R or Z", "NO HAS PULSADO L, R ni Z")); break;
-  }
-  PRINT(GOLD, 1, 1, T("%d of %d   Streak %d   Best %d", "%d de %d   Racha %d   Mejor %d"), lcancel.good, lcancel.tries, lcancel.streak, lcancel.best);
-  PRINT(WHITE, 1, 2, "%s", T("D-pad down: back to the menu", "Cruceta abajo: volver al menu"));
-}
-
-static void lcancel_start(void) {
-  lcancel.tries = lcancel.good = lcancel.streak = lcancel.best = lcancel.result = lcancel.frames = 0;
-  last_state = air = waiting = 0;
-  panel(100, 30, 40, 3);
-  draw_lcancel();
-}
-
-static void lcancel_frame(void) {
-  char *gobj = Player_GetEntity(0);
-  if (HSD_PadCopyStatus[port].pressed & DOWN) {
-    gm_801A4B60();
-    return;
-  }
-  if (!gobj) return;
-  char *fp = *(char **)(gobj + 0x2C);
-  int state = *(int *)(fp + 0x10), since = *(u8 *)(fp + 0x67F);
-  int aerial = state >= AERIAL_FIRST && state <= AERIAL_LAST;
-  int tries = lcancel.tries;
-  if (waiting) {  // landed without canceling: did the press come just after?
-    waiting++;
-    if (since < waiting - 1) score(LATE, waiting - 1 - since), waiting = 0;
-    else if (waiting > 15 || aerial) score(NEVER, 0), waiting = 0;
-  }
-  if (state >= LANDING_FIRST && state <= LANDING_LAST && last_state >= AERIAL_FIRST && last_state <= AERIAL_LAST) {
-    if (since < 7) score(GOOD, since);
-    else if (since <= air) score(EARLY, since);
-    else waiting = 1;
-  }
-  air = aerial ? air + 1 : 0;
-  last_state = state;
-  if (tries != lcancel.tries) draw_lcancel();
+  if (choice == START_VERSUS) gm_ChangeGameModeAfterCurrentScene(MODE_VS);
+  if (choice == START_MELEE) gm_ChangeGameModeAfterCurrentScene(MODE_MENU);
 }
 
 static void match_enter(State *state) {
-  int ai = choice == ROW_AI;  // the AI runs on the PC and holds the controller in port 2
+  const Drill *d = choice == START_DRILL ? &DRILLS[drill] : 0;
+  int ai = !d || d->ai;  // the AI runs on the PC and holds the controller in port 2
+  seen_stage = d && d->stage >= 0 ? d->stage : stage;
   gm_SetupRulesDefaults(&match.rules);
-  match.rules.stage = STAGES[stage].kind;
+  match.rules.stage = STAGES[seen_stage].kind;
   match.rules.items = -1;
   match.rules.flags[0] &= 0x1C;  // training: no timer and no stocks, it lasts until you leave
-  if (ai) {
+  match.rules.match_start = match.rules.frame_start = match.rules.frame_end = 0;
+  if (d) {
+    match.rules.match_start = drill_start;
+    match.rules.frame_start = drill_before;
+    match.rules.frame_end = drill_after;
+  } else {
     match.rules.flags[0] |= 0x22;  // stock match with a timer
     match.rules.flags[2] |= 0x80;
     match.rules.time = 8 * 60;
-  } else {
-    match.rules.match_start = lcancel_start;
-    match.rules.frame_end = lcancel_frame;
   }
   gm_SetupAllPlayerDefaults(match.players);
+  int who[2] = {character, d && d->rival >= 0 ? d->rival : rival};
   for (int i = 0; i < 2; i++) {
-    match.players[i].kind = CHARACTERS[i ? rival : character].kind;
-    match.players[i].slot = ai ? 0 : i;  // 0 human, 1 CPU
+    match.players[i].kind = CHARACTERS[who[i]].kind;
+    match.players[i].slot = 0;  // both human: in the exercises we move the second controller
     match.players[i].stocks = 4;
-    match.players[i].color = i && rival == character;
+    match.players[i].color = i && who[0] == who[1];
   }
   match.players[0].port = port + 1;
-  match.players[1].port = ai ? 2 : 0;
-  match.players[1].cpu_kind = 0;  // stands still
+  match.players[1].port = dummy_port(ai) + 1;
   gm_LoadAnnouncer();
 }
 
@@ -213,9 +334,8 @@ static void ai_exit(State *state) { gm_ChangeGameModeAfterCurrentScene(MODE_DEBU
 static State ai_states[2] = {{2, 2, 0, match_enter, ai_exit, SCENE_VS, &match, gmVsMelee_VsExitInfo}, {0xFF}};
 
 __attribute__((section(".entry"))) void christmasrest_boot(void) {
-  character = setup.character;
-  rival = setup.rival;
-  row = setup.ai ? ROW_AI : ROW_TRAIN;
+  character = mail.character;
+  rival = mail.rival;
   for (Mode *m = gm_GetAllGameModes(); m->kind != 0x2D; m++) {
     if (m->kind == MODE_DEBUG) *m = (Mode){0, MODE_DEBUG, 0, 0, 0, states};
     if (m->kind == MODE_VS) vs = m, melee_vs = *m;

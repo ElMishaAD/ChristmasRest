@@ -8,7 +8,6 @@ import pathlib
 import re
 import shutil
 import struct
-import subprocess
 
 CODE = pathlib.Path(__file__).parent / 'iso/christmasrest.bin'
 BASE = 0x804F0C00  # where the game's free memory starts; our code goes there and free memory moves up
@@ -18,7 +17,7 @@ BANNER_AT = 0x128B474
 # That is what keeps this ISO and its bots out of Ranked and Unranked.
 TITLE = b'ChristmasRest (offline, 20XX profile)'
 STAMP_AT = 0x3E0  # unused part of the disc header
-SETUP = struct.pack('>2I', 0x43524953, 0x45545550)  # marks `setup` in christmasrest.c
+MAIL = struct.pack('>2I', 0x43524953, 0x4D41494C)  # marks `mail` in christmasrest.c
 
 
 def recording_codes(ini):
@@ -116,16 +115,10 @@ def build(melee_iso, dolphin_path, target):
   return target
 
 
-def configure(iso, character, rival, ai, spanish):
+def configure(iso, spanish, character, rival):
   """Characters are positions in ai.CHARACTERS."""
   with open(iso, 'r+b') as f:
     f.seek(NEW_DOL_AT + DOL_SIZE)
-    at = f.read(CODE.stat().st_size).index(SETUP)
-    f.seek(NEW_DOL_AT + DOL_SIZE + at + len(SETUP))
-    f.write(struct.pack('>4i', character, rival, ai, spanish))
-
-
-def play(dolphin_path, iso):
-  exe = next(p for p in pathlib.Path(dolphin_path).glob('*.exe') if 'dolphin' in p.name.lower())
-  # -b: closing the game closes Dolphin, instead of leaving its game list, where the normal Melee can go online
-  return subprocess.Popen([str(exe), '-b', '-e', str(iso)], cwd=dolphin_path)
+    at = f.read(CODE.stat().st_size).index(MAIL)
+    f.seek(NEW_DOL_AT + DOL_SIZE + at + len(MAIL))
+    f.write(struct.pack('>3i', spanish, character, rival))

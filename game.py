@@ -1,0 +1,359 @@
+"""Everything the game asks for from its own menu: AIs, downloads and the replay coach.
+
+Runs in its own process. It opens the ChristmasRest ISO in Dolphin and talks with iso/christmasrest.c through a small block of the
+game's memory, `mail`: the game leaves a question there and this answers it.
+"""
+import argparse
+import configparser
+import contextlib
+import ctypes
+import io
+import json
+import logging
+import os
+import pathlib
+import shutil
+import struct
+import tempfile
+import textwrap
+import threading
+import time
+import unicodedata
+from ctypes import wintypes
+
+import melee
+import onnxruntime
+from melee.slippstream import EnetDisconnected
+from slippi_ai import dolphin as dolphin_lib
+from slippi_ai import eval_lib, models, onnx_policies, session, utils
+
+import ai
+import coach
+import melee_iso
+
+LINES, WIDTH, DRILLS = 12, 46, 40  # like christmasrest.c
+MODELS, LOAD, COACH = 1, 2, 3
+DONE, WORKING, FAILED = 0, 1, 2
+HUMAN, AI = 1, 2  # ports
+
+
+class Closed(Exception):
+  """The game is not there any more."""
+
+
+class _Region(ctypes.Structure):
+  _fields_ = [('base', ctypes.c_ulonglong), ('_', ctypes.c_ulonglong), ('_p', wintypes.DWORD), ('_i', wintypes.WORD),
+              ('size', ctypes.c_ulonglong), ('state', wintypes.DWORD), ('protect', wintypes.DWORD), ('type', wintypes.DWORD)]
+
+
+class Mail:
+  FIELDS = {name: 8 + 4 * i for i, name in enumerate((
+      'spanish', 'character', 'rival', 'beat', 'ask', 'mine', 'theirs', 'item', 'port', 'ask_id', 'answer_id', 'state', 'total'))}
+  LINE = 8 + 4 * len(FIELDS)
+  ROWS = LINE + WIDTH
+  BEST = (ROWS + LINES * WIDTH + 3) // 4 * 4
+
+  def __init__(self, pid):
+    k = self.kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.VirtualQueryEx.argtypes = [wintypes.HANDLE, ctypes.c_ulonglong, ctypes.c_void_p, ctypes.c_size_t]
+    for f in (k.ReadProcessMemory, k.WriteProcessMemory):
+      f.argtypes = [wintypes.HANDLE, ctypes.c_ulonglong, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+    self.process = k.OpenProcess(0x438, False, pid)  # query, read and write
+    self.at = None
+    self.offset = melee_iso.BASE - 0x80000000 + melee_iso.CODE.read_bytes().index(melee_iso.MAIL)
+
+  def _read(self, at, size):
+    data = ctypes.create_string_buffer(size)
+    return data.raw if self.kernel.ReadProcessMemory(self.process, at, data, size, None) else b''
+
+  def find(self):
+    """The game's 24 MB, in Dolphin's memory. They appear a moment after Dolphin opens."""
+    region, at = _Region(), 0
+    while self.kernel.VirtualQueryEx(self.process, at, ctypes.byref(region), ctypes.sizeof(region)):
+      if region.type == 0x40000 and region.size >= 0x1800000 and self._read(region.base + self.offset, 8) == melee_iso.MAIL:
+        self.at = region.base + self.offset
+        return True
+      at = region.base + region.size
+    return False
+
+  def read(self, offset, size):
+    data = self._read(self.at, 8) == melee_iso.MAIL and self._read(self.at + offset, size)
+    if not data:
+      raise Closed
+    return data
+
+  def write(self, offset, data):
+    if not self.kernel.WriteProcessMemory(self.process, self.at + offset, data, len(data), None):
+      raise Closed
+
+  def __getitem__(self, name):
+    return struct.unpack('>i', self.read(self.FIELDS[name], 4))[0]
+
+  def __setitem__(self, name, value):
+    self.write(self.FIELDS[name], struct.pack('>i', value))
+
+  def say(self, text):
+    self.write(self.LINE, plain(text)[:WIDTH - 1].encode().ljust(WIDTH, b'\0'))
+
+  def rows(self, rows):
+    self.write(self.ROWS, b''.join(plain(r)[:WIDTH - 1].encode().ljust(WIDTH, b'\0') for r in rows).ljust(LINES * WIDTH, b'\0'))
+
+  def best(self, values=None):
+    if values is None:
+      return list(struct.unpack(f'>{DRILLS}i', self.read(self.BEST, 4 * DRILLS)))
+    self.write(self.BEST, struct.pack(f'>{DRILLS}i', *values))
+
+
+def plain(text):
+  """The game's font only has letters, numbers and $()+,-./:<>_~"""
+  text = unicodedata.normalize('NFKD', text.replace('%', '/100')).encode('ascii', 'ignore').decode()
+  return text.translate(str.maketrans('[]{};*|&=!#', '()(),+/+:. ', '?"\'@^`\\'))
+
+
+def t(english, spanish):
+  return spanish if coach.spanish else english
+
+
+def wrap(report):
+  lines = []
+  for line in plain(report).splitlines():
+    indent = ' ' * (len(line) - len(line.lstrip()))
+    lines += textwrap.wrap(line, WIDTH - 2, subsequent_indent=indent + '  ') or ['']
+  return lines
+
+
+class Game:
+  def __init__(self, config):
+    self.config, self.agent, self.next_agent, self.playing, self.score = config, None, None, None, None
+    self.index, self.reports, self.slow = None, {}, None
+    self.progress_file = pathlib.Path(config['data']) / 'progress.json'
+    try:
+      self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+      self.progress = {}
+    self.progress = {'best': [], 'characters': [], 'games': {}, 'model': {}} | self.progress
+
+  def save(self):
+    unfinished = self.progress_file.with_suffix('.part')
+    unfinished.write_text(json.dumps(self.progress), encoding='utf-8')
+    os.replace(unfinished, self.progress_file)
+
+  # The frames of the game, for the AI
+
+  def run(self):
+    options = session.default_dolphin_config()
+    options.path, options.iso = self.config['dolphin'], self.config['iso']
+    options.copy_home_directory, options.fullscreen = True, None  # keep the player's controller and video settings
+    options.save_replays, options.replay_dir = True, self.config['replays']
+    self.delay = options.online_delay
+    self.dolphin = dolphin_lib.Dolphin(
+        players={HUMAN: dolphin_lib.Human(), AI: dolphin_lib.AI()}, **options.to_kwargs())
+    self.dolphin._menuing_controllers = []  # our menu chooses the characters
+    self.mail = Mail(self.dolphin.console._process.pid)
+    threading.Thread(target=self.answer_all, daemon=True).start()
+    pad = self.dolphin.controllers[AI]
+    while True:
+      frame = self.dolphin.next_gamestate()
+      if dolphin_lib.is_menu_state(frame):
+        self.finish()
+        pad.release_all()
+        continue
+      if frame.frame == dolphin_lib.INITIAL_FRAME:
+        self.finish()
+        if self.next_agent is not None:
+          (self.agent, self.playing), self.next_agent = self.next_agent, None
+          self.agent.set_controller(pad)
+        self.steps = []
+      if self.agent is None:
+        continue
+      start = time.perf_counter()
+      self.agent.step(frame)
+      self.steps.append(time.perf_counter() - start)
+      self.score = [int(frame.players[p].stock) for p in sorted(frame.players)]
+
+  def finish(self):
+    """Counts the last game, if somebody lost all their stocks."""
+    score, self.score = self.score, None
+    if not score or not self.playing:
+      return
+    if len(self.steps) > 600 and sum(self.steps[1:]) / len(self.steps) > 0.012:
+      self.slow = True
+    if len(score) == 2 and (score[0] == 0) != (score[1] == 0):
+      games = self.progress['games'].setdefault(self.playing, [0, 0])
+      games[score[0] == 0] += 1
+      self.save()
+
+  # The questions of the menu
+
+  def answer_all(self):
+    try:
+      while not self.mail.find():
+        if self.dolphin.console._process.poll() is not None:
+          raise Closed
+        time.sleep(.1)
+      self.mail.best((self.progress['best'] + [0] * DRILLS)[:DRILLS])
+      threading.Thread(target=self.beat, daemon=True).start()
+      answered = 0
+      while True:
+        asked = self.mail['ask_id']
+        if asked != answered:
+          self.answer(asked)
+          answered = asked
+        time.sleep(.01)
+    except Closed:
+      self.close()
+
+  def beat(self):
+    """Tells the game we are here, and remembers its records and characters."""
+    beat = 0
+    with contextlib.suppress(Closed):
+      while True:
+        beat += 1
+        self.mail['beat'] = beat
+        best, characters = self.mail.best(), [self.mail['character'], self.mail['rival']]
+        if any(best) and best != self.progress['best'] or characters != self.progress['characters']:
+          self.progress.update(best=best, characters=characters)
+          self.save()
+        time.sleep(.5)
+
+  def close(self):
+    logging.info('The game was closed.')
+    with contextlib.suppress(Exception):
+      self.dolphin.console.stop()
+    logging.shutdown()
+    time.sleep(.3)  # for the last messages
+    os._exit(0)
+
+  def answer(self, asked):
+    self.asked, order = asked, list(ai.CHARACTERS)
+    what, item, port = self.mail['ask'], self.mail['item'], self.mail['port']
+    mine, theirs = order[self.mail['mine']], order[self.mail['theirs']]
+    job = {MODELS: self.list_models, LOAD: self.load, COACH: self.read_replays}.get(what)
+    if not job:
+      return
+    state = DONE
+    try:
+      job(mine, theirs, item, port)
+    except Closed:
+      raise
+    except models.DownloadCancelled:
+      return
+    except Exception as e:  # shown in the menu
+      logging.exception('Could not answer the menu.')
+      self.mail.say(t('Failed: ', 'Ha fallado: ') + str(e))
+      state = FAILED
+    if self.mail['ask_id'] == asked:
+      self.mail['state'] = state
+      self.mail['answer_id'] = asked
+
+  def found(self, mine, theirs):
+    try:
+      return ai.opponents(mine, theirs, refresh=self.index is None)
+    finally:
+      self.index = True
+
+  def list_models(self, mine, theirs, first, port):
+    self.finish()
+    found = self.found(mine, theirs)
+    rows = []
+    for m, rating, knows in found[first:first + 10]:
+      won, lost = self.progress['games'].get(m.sha256, (0, 0))
+      status = t('ready', 'lista') if models.downloaded_path(m) else f'{m.size / 1e6:.0f}MB'
+      rows.append(f"{'+' if knows else ' '}{m.name[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
+    self.mail.rows(rows)
+    self.mail['total'] = len(found)
+    if not found:
+      self.mail.say(t('Nobody has made an AI for this one yet', 'Nadie ha hecho una IA para este aun'))
+    elif self.slow:
+      self.mail.say(t('The AI is too slow on this PC', 'La IA va demasiado lenta en este PC'))
+      self.slow = None
+    else:
+      self.mail.say(t(f'{len(found)} AIs. +: trained against yours', f'{len(found)} IAs. +: entrenada contra el tuyo'))
+
+  def load(self, mine, theirs, item, port):
+    found = self.found(mine, theirs)
+    if not found:
+      raise RuntimeError(t('no AI plays this character', 'nadie ha hecho una IA para este'))
+    if item >= 0:
+      model = found[item][0]
+    else:  # an exercise: the last one you chose, or the best you have, or the best there is
+      ready = [m for m, _, _ in found if models.downloaded_path(m)]
+      model = next((m for m in ready if m.sha256 == self.progress['model'].get(theirs)), (ready or [m for m, r, _ in found if r] or [found[0][0]])[-1])
+
+    def progress(got, size):
+      self.mail.say(t('Downloading', 'Descargando') + f' {model.name[:20]}: {100 * got / size:.0f}%')
+      if self.mail['ask_id'] != self.asked:
+        raise models.DownloadCancelled
+    path = models.download(model, progress)
+    self.mail.say(t('Loading', 'Cargando') + f' {model.name[:30]}...')
+    self.finish()
+    flags = utils.map_nt(lambda flag: flag.default, session.player_flags()['ai'])
+    flags['path'] = path
+    flags['onnx']['providers'] = [onnx_policies.CPU]
+    agent = eval_lib.build_agent(port=AI, opponent_port=port, console_delay=self.delay, **flags)
+    agent.start()
+    old, self.next_agent = self.agent, (agent, model.sha256)
+    if old is not None:
+      self.agent = None
+      old.stop()
+    if self.progress['model'].get(theirs) != model.sha256:
+      self.progress['model'][theirs] = model.sha256
+      self.save()
+
+  def read_replays(self, mine, theirs, item, port):
+    against_ai, first = item >> 16, item & 0xFFFF
+    if first == 0 or against_ai not in self.reports:
+      self.mail.say(t('Reading your last replays...', 'Leyendo tus ultimos replays...'))
+      out = io.StringIO()
+      folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
+      with contextlib.redirect_stdout(out):
+        try:
+          # Offline replays have no connect codes, but against the AI you are always port 1
+          coach.run(argparse.Namespace(paths=[folder], player=None, port=HUMAN if against_ai else None, last=200, characters=1,
+                                       lang='es' if coach.spanish else 'en'))
+        except SystemExit as e:
+          print(e)
+      report = out.getvalue().strip()
+      self.reports[against_ai] = wrap(report.partition('\n')[2] or report)  # without "Reading..."
+    lines = self.reports[against_ai]
+    self.mail.rows(lines[first:first + LINES])
+    self.mail['total'] = len(lines)
+    self.mail.say(f'{first + 1}-{min(first + LINES, len(lines))} / {len(lines)}')
+
+
+def plain_folder(folder):
+  """The same folder, or another if its name has accents or ñ, as many Windows user names do: Dolphin cannot use those."""
+  pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
+  short = ctypes.create_unicode_buffer(1024)
+  ctypes.windll.kernel32.GetShortPathNameW(str(folder), short, len(short))
+  for path in (str(folder), short.value):
+    if path and path.isascii():
+      return path
+  other = pathlib.Path(os.environ['ProgramData']) / 'ChristmasRest' / plain(pathlib.Path(folder).name)
+  other.mkdir(parents=True, exist_ok=True)
+  return str(other)
+
+
+def open_utf8(*args, encoding=None, **options):
+  return open(*args, encoding='utf-8' if encoding in (None, 'locale') else encoding, errors='surrogateescape', **options)
+
+
+def serve(config, stop_event=None):
+  onnxruntime.disable_telemetry_events()
+  # Our own place for libmelee's copies of the player's Dolphin folder: one that could not be deleted at the end goes now
+  copies = plain_folder(pathlib.Path(config['data']) / 'temp')
+  for old in os.listdir(copies):
+    shutil.rmtree(os.path.join(copies, old), ignore_errors=True)
+  tempfile.tempdir = copies
+  config['replays'] = plain_folder(config['replays'])
+  # libmelee reads Dolphin's settings in Windows' old encoding, and fails with some accents; they are UTF-8
+  melee.console.open = configparser.open = open_utf8
+  melee.Console.run = ai.without_account(melee.Console.run)
+  coach.spanish = config['spanish']
+  eval_lib.disable_gpus()
+  game = Game(config)
+  try:
+    game.run()
+  except EnetDisconnected:
+    game.close()

@@ -24,10 +24,10 @@ with tempfile.TemporaryDirectory() as folder:
   login.write_text('{}')
   # The player's own folder: refuses to start and keeps the login
   try:
-    ai._without_account(run)(Console(home, None))
+    ai.without_account(run)(Console(home, None))
     raise AssertionError('started from the real folder')
   except RuntimeError:
     assert login.exists()
   # The temporary copy: the game starts without a login
-  assert ai._without_account(run)(Console(home, folder))
+  assert ai.without_account(run)(Console(home, folder))
 print('ok')

@@ -12,7 +12,7 @@ short = {'Captain Falcon': 'C. Falcon'}
 assert names == [short.get(name, name) for name in ai.CHARACTERS.values()], names
 
 # The compiled code can be configured, once
-assert melee_iso.CODE.read_bytes().count(melee_iso.SETUP) == 1
+assert melee_iso.CODE.read_bytes().count(melee_iso.MAIL) == 1
 
 # Inserted code ends by jumping back to just after where it was called
 dol = bytearray(melee_iso.DOL_SIZE)

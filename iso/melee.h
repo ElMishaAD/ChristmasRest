@@ -15,11 +15,14 @@ typedef struct { Rules rules; Player players[6]; } Match;
 _Static_assert(sizeof(Pad) == 0x44 && sizeof(Rules) == 0x60 && sizeof(Player) == 0x24 && sizeof(State) == 0x18, "layout");
 
 enum { MODE_MENU = 1, MODE_VS = 2, MODE_DEBUG = 6, SCENE_VS = 2, SCENE_DEBUG = 7 };
-enum { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8, BTN_A = 0x100, BTN_B = 0x200, BTN_START = 0x1000,
+enum { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8, BTN_Z = 0x10, BTN_R = 0x20, BTN_L = 0x40, BTN_A = 0x100, BTN_B = 0x200, BTN_X = 0x400, BTN_Y = 0x800, BTN_START = 0x1000,
        STICK_UP = 0x10000, STICK_DOWN = 0x20000, STICK_LEFT = 0x40000, STICK_RIGHT = 0x80000 };
 enum { AERIAL_FIRST = 65, AERIAL_LAST = 69, LANDING_FIRST = 70, LANDING_LAST = 74 };
 
-extern Pad HSD_PadCopyStatus[4];
+typedef struct { float x, y, z; } Vec;
+
+extern Pad HSD_PadCopyStatus[4];  // read by menus
+extern Pad HSD_PadGameStatus[4];  // read by the fighters
 extern u8 gmVsMelee_VsExitInfo[];
 void gm_801A4510(void);  // the game's main loop
 void gm_801A4B60(void);  // ends the current scene
@@ -42,3 +45,11 @@ void DevText_StoreColorIndex(DevText *, int);
 void DevText_SetCursorXY(DevText *, int, int);
 void DevText_Erase(DevText *);
 void DevText_Printf(DevText *, const char *, ...);
+int sprintf(char *, const char *, ...);
+int HSD_Randi(int max);
+void ftCo_Fall_Enter(void *gobj);
+void ftCo_DamageFall_Enter(void *gobj);  // tumble
+void ftCommon_SetAirborne(void *fighter);
+void ftLib_SetPercent(void *gobj, int);
+void Player_SetHUDDamage(int slot, int);
+void mpColl_SetAllPositions(void *coll, Vec *);

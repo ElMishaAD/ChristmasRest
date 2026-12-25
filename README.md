@@ -1,24 +1,33 @@
 # ChristmasRest
 
-One Windows program to get better at Super Smash Bros. Melee: **play against strong AIs, train, and find out why you lose**.
+Your own Melee, with a new menu inside the game: **play against strong AIs, train, and find out why you lose**.
 
 *[En español más abajo](#en-español)*
 
-- **Play against an AI**: 261 published AIs for 19 characters, from beginner to far above most people. Pick who you play, who the AI plays,
-  and how strong it is. Each one is downloaded the first time you use it (20 to 200 MB).
-- **Train**: opens Melee with the ChristmasRest menu inside the game. For now it has one exercise, L-cancels: after each landing it tells you
-  if you pressed early, late or right, and by how many frames.
-- **Analyze my replays**: reads your Slippi replays, or your games against the AI, and tells you what to practice first.
+- **AI Training**: 261 published AIs for 19 characters, from beginner to far above most people, with their level (ELO) and your wins and losses
+  against each one. Each AI is downloaded the first time you choose it (20 to 200 MB).
+- **Training**: 22 exercises that tell you what went wrong and by how many frames.
+  - Technique: L-cancel, short hop, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
+  - Defense: SDI, tech, escape grabs, out of shield.
+  - Offense: combos, shield pressure, tech chase, reaction, flying target.
+  - Free lab: save the position, record the rival and make it repeat what you recorded.
+  - Against an AI: edgeguard, recover, first hit, landing.
+- **Replay coach**: reads your Slippi replays, or your games against the AI, and tells you what to practice first.
 
 ## Use it
 
 You need [Slippi](https://slippi.gg) and **your own** unmodified Melee NTSC 1.02 ISO. No game files are included here, and please don't ask for them.
 
 1. Download the zip from Releases and extract all of it.
-2. Open `ChristmasRest.exe`. It finds Slippi and your ISO by itself; if not, choose them at the top.
-3. Pick a tab. The first time, it builds the ChristmasRest ISO from yours (about 1.4 GB, a few seconds on an SSD).
-4. Against the AI you are port 1, with the controller settings you already have in Slippi. In the game, choose the stage and press A on
-   "Play against the AI". L+R+A+Start leaves the match.
+2. Open `ChristmasRest.exe`. It finds Slippi and your ISO by itself; if not, choose them. Press "Open the game".
+3. That is all: the next time it opens the game directly. Everything else is in the game's menu.
+
+The first time it makes the ChristmasRest ISO from yours (about 1.4 GB, a few seconds on an SSD). Your controller is port 1, with the settings you
+already have in Slippi. In an exercise, the D-pad goes back to the menu (down), starts again (left) and changes the option (up). Against an AI,
+L+R+A+Start leaves the match.
+
+Keep the small ChristmasRest window open while you play. The AIs are several times bigger than the whole memory of a GameCube, so they run on your
+PC, not inside the game: that window is what connects both. It closes with the game.
 
 Windows may warn you because the program is not signed. If you prefer, run it from the source code below.
 
@@ -30,12 +39,12 @@ game. Everyone builds their own with this program.
 
 ## Limits
 
-- Tested on one PC: Windows 10, i7-12700KF, Slippi Dolphin 3.7.0. The AI runs on the processor and must answer 60 times a second. The program
-  tells you if your PC is too slow for it.
-- Nobody has published AIs for Bowser, Kirby, Mewtwo, Zelda, Pichu, Game & Watch or Roy. You can still play as them.
-- "Level" is the rating published by the AI's author. It is not a Slippi rank.
-- The replay advice compares you with the rivals in the same replays, using simple thresholds. It is a hint, not a verdict, and it has not been
-  reviewed by strong players yet. Corrections are welcome. 1v1 only; games under 30 seconds are skipped.
+- Tested on one PC: Windows 10, i7-12700KF, Slippi Dolphin 3.7.0, with a virtual controller. The AI runs on the processor and must answer 60 times a
+  second. The menu tells you if your PC is too slow for it.
+- Nobody has published AIs for Bowser, Kirby, Mewtwo, Zelda, Pichu, Game and Watch or Roy. You can still play as them.
+- ELO is the rating published by the AI's author. It is not a Slippi rank.
+- The advice of the coach compares you with the rivals in the same replays, using simple thresholds. It is a hint, not a verdict, and neither it nor
+  the exercises have been reviewed by strong players yet. Corrections are welcome. 1v1 only; games under 30 seconds are skipped.
 - The program goes online only to get the list of AIs and the AIs you choose.
 
 ## Run or build from source
@@ -47,31 +56,42 @@ pip install -r requirements.txt
 python christmasrest.py
 python test_coach.py
 python test_ai.py
+python test_game.py
 python test_melee_iso.py
 pyinstaller ChristmasRest.spec
 ```
 
-The part that runs inside Melee is `iso/christmasrest.c`. To change it: `pip install ziglang==0.17.1`, then `python iso/compile.py`.
+The part that runs inside Melee is `iso/christmasrest.c` and `iso/drills.c`. To change it: `pip install ziglang==0.17.1`, then `python iso/compile.py`.
+`game.py` answers what the game's menu asks for.
 
 The replay coach also works alone: `python coach.py [replays or folders] [--player ABCD#123] [--port 1] [--last 200] [--characters 2] [--lang en]`
 
 ## En español
 
-Un programa de Windows para mejorar en Melee: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
+Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
 
-- **Jugar contra la IA**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera. Cada una se descarga la primera
-  vez que la usas (de 20 a 200 MB).
-- **Entrenar**: abre Melee con el menú de ChristmasRest dentro del juego. De momento tiene un ejercicio, el L-cancel: en cada aterrizaje te dice
-  si has pulsado pronto, tarde o bien, y por cuántos fotogramas.
-- **Analizar mis replays**: lee tus replays de Slippi, o tus partidas contra la IA, y te dice qué practicar primero.
+- **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
+  derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
+- **Training**: 22 ejercicios que te dicen en qué has fallado y por cuántos fotogramas.
+  - Técnica: L-cancel, salto corto, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
+  - Defensa: SDI, tech, salir de agarres, salir del escudo.
+  - Ataque: combos, presión al escudo, tech chase, reacción, blanco volador.
+  - Laboratorio: guarda la posición, graba al rival y haz que repita lo grabado.
+  - Contra una IA: edgeguard, volver al escenario, primer golpe, aterrizar.
+- **Coach de replays**: lee tus replays de Slippi, o tus partidas contra la IA, y te dice qué practicar primero.
 
 Necesitas [Slippi](https://slippi.gg) y **tu propia** ISO de Melee NTSC 1.02 sin modificar. Aquí no hay ningún archivo del juego.
 
 1. Descarga el zip de Releases y descomprímelo entero.
-2. Abre `ChristmasRest.exe`. Busca solo Slippi y tu ISO; si no los encuentra, elígelos arriba.
-3. Elige una pestaña. La primera vez crea la ISO de ChristmasRest a partir de la tuya (1,4 GB, unos segundos en un SSD).
-4. Contra la IA eres el puerto 1, con los controles que ya tienes en Slippi. En el juego, elige escenario y pulsa A en "Jugar contra la IA".
-   L+R+A+Start sale del combate.
+2. Abre `ChristmasRest.exe`. Busca solo Slippi y tu ISO; si no los encuentra, elígelos. Pulsa "Abrir el juego".
+3. Ya está: la próxima vez abre el juego directamente. Todo lo demás está en el menú del juego.
+
+La primera vez crea la ISO de ChristmasRest a partir de la tuya (1,4 GB, unos segundos en un SSD). Tu mando es el puerto 1, con los controles que ya
+tienes en Slippi. En un ejercicio, la cruceta vuelve al menú (abajo), empieza otra vez (izquierda) y cambia la opción (arriba). Contra una IA,
+L+R+A+Start sale del combate.
+
+Deja abierta la ventanita de ChristmasRest mientras juegas. Las IAs ocupan varias veces la memoria entera de una GameCube, así que funcionan en tu PC y
+no dentro del juego: esa ventana es la que los conecta. Se cierra con el juego.
 
 **Nunca uses bots en Ranked ni Unranked de Slippi.** Aquí las partidas son solo locales, en una copia temporal de Dolphin sin tu cuenta de Slippi.
 No cambia tu ISO, ni tu configuración de Slippi, ni tus replays.
@@ -79,8 +99,8 @@ No cambia tu ISO, ni tu configuración de Slippi, ni tus replays.
 La ISO de ChristmasRest hace que Slippi Dolphin use su perfil sin conexión, que no carga los códigos online. No la compartas: contiene el juego.
 Cada persona crea la suya con este programa.
 
-Solo se ha probado en un PC (Windows 10, i7-12700KF). Windows puede avisarte porque el programa no está firmado. Los consejos son una pista, no un
-veredicto, y todavía no los ha revisado ningún jugador fuerte.
+Solo se ha probado en un PC (Windows 10, i7-12700KF) y con un mando virtual. Windows puede avisarte porque el programa no está firmado. Los consejos y
+los ejercicios son una pista, no un veredicto, y todavía no los ha revisado ningún jugador fuerte.
 
 ## Credits
 
@@ -91,7 +111,7 @@ This program is a front door to other people's work:
 - The ISO reads Slippi's recording codes from your own Slippi installation; they are by [Project Slippi](https://github.com/project-slippi) and are
   not included. What we know about how Melee works inside comes from the [Melee decompilation](https://github.com/doldecomp/melee).
 - In-game training was UnclePunch's idea, and [Training Mode - Community Edition](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition)
-  has many more exercises. None of its code is used here.
+  is the complete tool for that. None of their code is used here.
 - [libmelee](https://github.com/vladfi1/libmelee), [peppi-py](https://github.com/hohav/peppi-py) and [Project Slippi](https://github.com/project-slippi).
 
 Not affiliated with any of them or with Nintendo. MIT license; the libraries inside the program keep their own, see `THIRD_PARTY_LICENSES.txt`.
