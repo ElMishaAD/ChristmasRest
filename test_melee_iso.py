@@ -1,8 +1,11 @@
 """Run with: python test_melee_iso.py"""
+import pathlib
 import re
 import struct
+import tempfile
 
 import ai
+import christmasrest
 import melee_iso
 
 # The program and the game must agree on what each character number means
@@ -29,4 +32,19 @@ start = 0x80005604 + (jump & 0x3FFFFFC)
 back = struct.unpack_from('>I', out, melee_iso.DOL_SIZE + start - melee_iso.BASE + 4)[0]
 offset = (back & 0x3FFFFFC) - (0x4000000 if back & 0x2000000 else 0)
 assert start == melee_iso.BASE + 32 and start + 4 + offset == 0x80005608
+
+# Our ISO goes next to the player's, but never over it or over another game with our name
+with tempfile.TemporaryDirectory() as folder:
+  folder = pathlib.Path(folder)
+  christmasrest.DATA, melee, ours = folder / 'data', folder / 'melee.iso', folder / 'ChristmasRest.iso'
+  (folder / 'dolphin/User').mkdir(parents=True)
+  melee.write_bytes(bytes(64))
+  melee_iso.build = lambda iso, dolphin, target: target
+  assert christmasrest.build_iso(melee, folder / 'dolphin') == ours
+  assert 'Title = ChristmasRest\n' in (folder / 'dolphin' / melee_iso.NAME_FILE).read_text()
+  ours.write_bytes(bytes(32) + melee_iso.TITLE)
+  assert christmasrest.build_iso(melee, folder / 'dolphin') == ours
+  ours.write_bytes(bytes(64))
+  assert christmasrest.build_iso(melee, folder / 'dolphin') == christmasrest.build_iso(ours, folder / 'dolphin') == folder / 'data/ChristmasRest.iso'
+assert b'20XX' in melee_iso.TITLE  # what keeps the online codes out
 print('ok')

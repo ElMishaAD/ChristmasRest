@@ -33,8 +33,13 @@ PC, not inside the game: that window is what connects both. It closes with the g
 
 Windows may warn you because the program is not signed. If you prefer, run it from the source code below.
 
+**Without the program:** the ChristmasRest ISO is saved next to your Melee ISO, so it also appears in Slippi Dolphin's game list and you can open it
+from there. Versus and the exercises that need no AI work like that. The AIs, the replay coach and saving your best streaks need the program:
+open `ChristmasRest.exe` instead.
+
 **Never use bots in Slippi Ranked or Unranked.** Games here are local only: they run in a temporary copy of Dolphin without your Slippi login.
-Your ISO, your Slippi settings and your replays are never changed.
+Your ISO, your Slippi settings and your replays are never changed. The program only adds `GALE01r3.ini` to Slippi's `User/GameSettings` folder: it is
+the name you see in the list.
 
 The ChristmasRest ISO makes Slippi Dolphin use its offline profile, which does not load the online codes. Do not share that ISO: it contains the
 game. Everyone builds their own with this program.
@@ -97,8 +102,13 @@ L+R+A+Start sale del combate.
 Deja abierta la ventanita de ChristmasRest mientras juegas. Las IAs ocupan varias veces la memoria entera de una GameCube, así que funcionan en tu PC y
 no dentro del juego: esa ventana es la que los conecta. Se cierra con el juego.
 
+**Sin el programa:** la ISO de ChristmasRest se guarda junto a tu ISO de Melee, así que también sale en la lista de juegos de Slippi Dolphin y puedes
+abrirla desde ahí. Así funcionan el combate normal y los ejercicios que no usan IA. Las IAs, el coach de replays y guardar tus mejores rachas necesitan
+el programa: en ese caso abre `ChristmasRest.exe`.
+
 **Nunca uses bots en Ranked ni Unranked de Slippi.** Aquí las partidas son solo locales, en una copia temporal de Dolphin sin tu cuenta de Slippi.
-No cambia tu ISO, ni tu configuración de Slippi, ni tus replays.
+No cambia tu ISO, ni tu configuración de Slippi, ni tus replays. Solo añade `GALE01r3.ini` a la carpeta `User/GameSettings` de Slippi: es el nombre
+que ves en la lista.
 
 La ISO de ChristmasRest hace que Slippi Dolphin use su perfil sin conexión, que no carga los códigos online. No la compartas: contiene el juego.
 Cada persona crea la suya con este programa.

@@ -20,7 +20,6 @@ from slippi_ai.gui import settings as slippi
 
 DATA = pathlib.Path(os.environ.get('LOCALAPPDATA') or pathlib.Path.home()) / 'ChristmasRest'
 SETTINGS = DATA / 'settings.json'
-ISO = DATA / 'ChristmasRest.iso'
 SPANISH = {
     'Slippi Dolphin folder': 'Carpeta de Slippi Dolphin', 'Melee ISO (NTSC 1.02)': 'ISO de Melee (NTSC 1.02)',
     'Choose...': 'Elegir...', 'Open the game': 'Abrir el juego',
@@ -44,6 +43,21 @@ SPANISH = {
 def t(text, *args):
   text = SPANISH.get(text, text) if coach.spanish else text
   return text.format(*args) if args else text
+
+
+def build_iso(iso, dolphin):
+  """Next to the player's ISO, a folder that Slippi already shows in its game list; in ours if that one is read-only."""
+  inside, beside = DATA / 'ChristmasRest.iso', pathlib.Path(iso).with_name('ChristmasRest.iso')
+  if beside.exists() and not melee_iso.is_ours(beside):  # never write over a game of the player
+    return melee_iso.build(iso, dolphin, inside)
+  try:
+    ours = melee_iso.build(iso, dolphin, beside)
+  except PermissionError:
+    return melee_iso.build(iso, dolphin, inside)
+  with contextlib.suppress(OSError):
+    melee_iso.name_in_slippi(dolphin)
+    inside.unlink(missing_ok=True)  # beta 0.5 kept it there
+  return ours
 
 
 class Problem(Exception):
@@ -167,22 +181,22 @@ class App:
         self.check_files(dolphin, iso)
         self.say('Preparing the ChristmasRest ISO...')
         replays.mkdir(parents=True, exist_ok=True)
-        melee_iso.build(iso, dolphin, ISO)
-        melee_iso.configure(ISO, coach.spanish, *saved(DATA / 'progress.json').get('characters', (0, 0)))
+        ours = build_iso(iso, dolphin)
+        melee_iso.configure(ours, coach.spanish, *saved(DATA / 'progress.json').get('characters', (0, 0)))
       except Problem as e:
         self.say(str(e))
       except Exception as e:  # shown to the player
         self.say('Something failed: {}', e)
       else:
-        self.events.put(start)
+        self.events.put(lambda: start(ours))
         return
       self.events.put(lambda: self.enable(True))
 
-    def start():
+    def start(ours):
       self.save()
       self.log = []
       self.status.set(t('Opening the game...'))
-      self.session = ai.start(dolphin=dolphin, iso=str(ISO), replays=str(replays), data=str(DATA), spanish=coach.spanish)
+      self.session = ai.start(dolphin=dolphin, iso=str(ours), replays=str(replays), data=str(DATA), spanish=coach.spanish)
     threading.Thread(target=prepare, daemon=True).start()
 
   def ended(self):

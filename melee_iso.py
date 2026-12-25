@@ -15,7 +15,10 @@ DOL_AT, DOL_SIZE, NEW_DOL_AT = 0x1E800, 0x4385E0, 0x470000  # 0x460000 to 0x128B
 BANNER_AT = 0x128B474
 # Slippi Dolphin loads its offline profile for modified games, without the online codes, when the title has "20XX".
 # That is what keeps this ISO and its bots out of Ranked and Unranked.
-TITLE = b'ChristmasRest (offline, 20XX profile)'
+TITLE = b'ChristmasRest (20XX)'
+# Slippi's game list can show another name for a game and revision. Melee ends at revision 2, so 3 is only ours.
+REVISION = 3
+NAME_FILE = f'User/GameSettings/GALE01r{REVISION}.ini'
 STAMP_AT = 0x3E0  # unused part of the disc header
 MAIL = struct.pack('>2I', 0x43524953, 0x4D41494C)  # marks `mail` in christmasrest.c
 
@@ -105,6 +108,7 @@ def build(melee_iso, dolphin_path, target):
         f.seek(at)
         f.write(data)
       write(NEW_DOL_AT, dol)
+      write(7, bytes([REVISION]))
       write(0x420, struct.pack('>I', NEW_DOL_AT))
       write(0x20, TITLE.ljust(STAMP_AT - 0x20, b'\0') + stamp)
       write(BANNER_AT + 0x1820, b'ChristmasRest'.ljust(0x20, b'\0'))
@@ -113,6 +117,20 @@ def build(melee_iso, dolphin_path, target):
   finally:
     unfinished.unlink(missing_ok=True)
   return target
+
+
+def is_ours(iso):
+  with open(iso, 'rb') as f:
+    f.seek(0x20)
+    return f.read(13) == TITLE[:13]
+
+
+def name_in_slippi(dolphin_path):
+  """Makes Slippi's game list say just "ChristmasRest". Without this it says TITLE."""
+  file = pathlib.Path(dolphin_path) / NAME_FILE
+  if file.parents[1].is_dir() and not file.exists():
+    file.parent.mkdir(exist_ok=True)
+    file.write_text('[EmuState]\nTitle = ChristmasRest\n', encoding='utf-8')
 
 
 def configure(iso, spanish, character, rival):
