@@ -3,6 +3,13 @@
 This window only asks for Slippi and the player's ISO. Then it builds the ChristmasRest ISO, opens it, and gets out of the way:
 game.py answers what the menu of the game asks for.
 """
+import sys
+
+if __name__ == '__main__' and '--watch' in sys.argv:  # before the big libraries, which the helper does not need
+  import helper
+  helper.watch()
+  sys.exit()
+
 import contextlib
 import json
 import multiprocessing
@@ -15,11 +22,11 @@ from tkinter import filedialog, messagebox, ttk
 
 import ai
 import coach
+import helper
 import melee_iso
 from slippi_ai.gui import settings as slippi
 
-DATA = pathlib.Path(os.environ.get('LOCALAPPDATA') or pathlib.Path.home()) / 'ChristmasRest'
-SETTINGS = DATA / 'settings.json'
+DATA, SETTINGS = helper.DATA, helper.SETTINGS
 SPANISH = {
     'Slippi Dolphin folder': 'Carpeta de Slippi Dolphin', 'Melee ISO (NTSC 1.02)': 'ISO de Melee (NTSC 1.02)',
     'Choose...': 'Elegir...', 'Open the game': 'Abrir el juego',
@@ -36,6 +43,14 @@ SPANISH = {
     'Preparing the ChristmasRest ISO...': 'Preparando la ISO de ChristmasRest...', 'Opening the game...': 'Abriendo el juego...',
     'Playing. Keep this window open, minimized; it closes with the game.':
         'Jugando. Deja esta ventana abierta, minimizada; se cierra con el juego.',
+    "When I open ChristmasRest from Slippi's game list, open this program too":
+        'Cuando abra ChristmasRest desde la lista de juegos de Slippi, abrir también este programa',
+    "Do you want the AIs to work too when you open ChristmasRest from Slippi's game list?\n\n"
+    'A small helper will start with Windows and wait in the background. When you open ChristmasRest there, it closes that window and '
+    'opens the game again with this program connected. It does nothing with other games.\n\nYou can change it later in this window.':
+        '¿Quieres que las IAs funcionen también cuando abras ChristmasRest desde la lista de juegos de Slippi?\n\n'
+        'Un pequeño ayudante arrancará con Windows y esperará en segundo plano. Cuando abras ChristmasRest ahí, cerrará esa ventana y '
+        'volverá a abrir el juego con este programa conectado. Con otros juegos no hace nada.\n\nPuedes cambiarlo después en esta ventana.',
     'Ready.': 'Listo.', 'Something failed: {}': 'Algo ha fallado: {}',
 }
 
@@ -79,6 +94,7 @@ class App:
     self.dolphin = tk.StringVar(value=self.saved.get('dolphin') or found_dolphin)
     self.iso = tk.StringVar(value=self.saved.get('iso') or found_iso)
     self.status = tk.StringVar(value=t('Ready.'))
+    self.helper = tk.BooleanVar(value=bool(helper.registered()))
     self.build()
     root.protocol('WM_DELETE_WINDOW', self.close)
     root.after(100, self.poll)
@@ -96,6 +112,7 @@ class App:
     style.configure('.', background=snow, foreground=ink, fieldbackground=white, font=('Segoe UI', 10))
     style.configure('TButton', background=green, foreground=white, padding=(12, 4))
     style.map('TButton', background=[('disabled', '#d8d4cc'), ('active', '#2a8658')], foreground=[('disabled', '#6b6b6b')])
+    style.map('TCheckbutton', background=[('active', snow)])
     style.map('TEntry', fieldbackground=[('readonly', white)], foreground=[('readonly', ink)])
     tk.Label(root, text='ChristmasRest', font=('Segoe UI', 20, 'bold'), fg='white', bg=red, pady=8).pack(fill='x')
     page = ttk.Frame(root, padding=12)
@@ -111,9 +128,30 @@ class App:
                           'The first time, this makes a ChristmasRest ISO from yours (about 1.4 GB). Your ISO is not changed.'),
                       (3, 'AIs by vladfi1 (phillip). Never use bots in Slippi Ranked or Unranked.')):
       ttk.Label(page, text=t(text), wraplength=720).grid(row=row, column=0, columnspan=3, sticky='w', pady=(8, 0))
+    ttk.Checkbutton(page, text=t("When I open ChristmasRest from Slippi's game list, open this program too"), variable=self.helper,
+                    command=self.turn_helper).grid(row=4, column=0, columnspan=3, sticky='w', pady=(8, 0))
     self.buttons.append(ttk.Button(page, text=t('Open the game'), command=self.play))
-    self.buttons[-1].grid(row=4, column=0, sticky='w', pady=(14, 0))
-    ttk.Label(page, textvariable=self.status, wraplength=520).grid(row=4, column=1, columnspan=2, sticky='w', padx=8, pady=(14, 0))
+    self.buttons[-1].grid(row=5, column=0, sticky='w', pady=(14, 0))
+    ttk.Label(page, textvariable=self.status, wraplength=520).grid(row=5, column=1, columnspan=2, sticky='w', padx=8, pady=(14, 0))
+
+  def turn_helper(self):
+    try:
+      helper.turn(self.helper.get())
+    except OSError as e:  # Windows or an antivirus did not allow it
+      self.helper.set(bool(helper.registered()))
+      messagebox.showerror('ChristmasRest', t('Something failed: {}', e), parent=self.root)
+
+  def ask_helper(self):
+    """Once. Off unless the player says yes."""
+    if self.saved.get('asked_helper') or self.helper.get():
+      return
+    self.helper.set(messagebox.askyesno('ChristmasRest', t(
+        "Do you want the AIs to work too when you open ChristmasRest from Slippi's game list?\n\n"
+        'A small helper will start with Windows and wait in the background. When you open ChristmasRest there, it closes that window and '
+        'opens the game again with this program connected. It does nothing with other games.\n\nYou can change it later in this window.'),
+        default='no', parent=self.root))
+    self.saved['asked_helper'] = True
+    self.turn_helper()
 
   def enable(self, on):
     for button in self.buttons:
@@ -193,6 +231,9 @@ class App:
       self.events.put(lambda: self.enable(True))
 
     def start(ours):
+      self.saved['ours'] = str(ours)
+      self.save()
+      self.ask_helper()
       self.save()
       self.log = []
       self.status.set(t('Opening the game...'))
@@ -216,6 +257,10 @@ class App:
 
 
 def main():
+  helper.claim(helper.PROGRAM_OPEN)
+  if helper.registered():
+    with contextlib.suppress(OSError):
+      helper.turn(True)  # this folder may be a new one
   coach.spanish = coach.system_language() == 'es'
   with contextlib.suppress(AttributeError, OSError):  # sharp text on scaled screens
     import ctypes

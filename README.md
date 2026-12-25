@@ -2,7 +2,7 @@
 
 Your own Melee, with a new menu inside the game: **play against strong AIs, train, and find out why you lose**.
 
-**This is a beta (0.5)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
+**This is a beta (0.6)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
 
 *[En español más abajo](#en-español)*
 
@@ -35,7 +35,12 @@ Windows may warn you because the program is not signed. If you prefer, run it fr
 
 **Without the program:** the ChristmasRest ISO is saved next to your Melee ISO, so it also appears in Slippi Dolphin's game list and you can open it
 from there. Versus and the exercises that need no AI work like that. The AIs, the replay coach and saving your best streaks need the program:
-open `ChristmasRest.exe` instead.
+open `ChristmasRest.exe` instead, or turn on the helper.
+
+**The helper (optional, off by default):** the program asks once if you want it, and you can change it in its window. It starts with Windows and waits
+in the background (about 21 MB of memory). When you open ChristmasRest from Slippi's list, it closes that window and opens the game again with the
+program connected. It never looks inside Dolphin: it only asks Windows which program has the ChristmasRest ISO open, so other games are left alone.
+Turn it off before you move or delete the ChristmasRest folder.
 
 **Never use bots in Slippi Ranked or Unranked.** Games here are local only: they run in a temporary copy of Dolphin without your Slippi login.
 Your ISO, your Slippi settings and your replays are never changed. The program only adds `GALE01r3.ini` to Slippi's `User/GameSettings` folder: it is
@@ -64,6 +69,7 @@ python christmasrest.py
 python test_coach.py
 python test_ai.py
 python test_game.py
+python test_helper.py
 python test_melee_iso.py
 pyinstaller ChristmasRest.spec
 ```
@@ -77,7 +83,7 @@ The replay coach also works alone: `python coach.py [replays or folders] [--play
 
 Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
 
-**Esto es una beta (0.5)**: si algo falla, abre un issue y cuéntalo.
+**Esto es una beta (0.6)**: si algo falla, abre un issue y cuéntalo.
 
 - **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
   derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
@@ -104,7 +110,12 @@ no dentro del juego: esa ventana es la que los conecta. Se cierra con el juego.
 
 **Sin el programa:** la ISO de ChristmasRest se guarda junto a tu ISO de Melee, así que también sale en la lista de juegos de Slippi Dolphin y puedes
 abrirla desde ahí. Así funcionan el combate normal y los ejercicios que no usan IA. Las IAs, el coach de replays y guardar tus mejores rachas necesitan
-el programa: en ese caso abre `ChristmasRest.exe`.
+el programa: en ese caso abre `ChristmasRest.exe` o activa el ayudante.
+
+**El ayudante (opcional, desactivado por defecto):** el programa te pregunta una vez si lo quieres, y puedes cambiarlo en su ventana. Arranca con Windows
+y espera en segundo plano (unos 21 MB de memoria). Cuando abres ChristmasRest desde la lista de Slippi, cierra esa ventana y vuelve a abrir el juego con
+el programa conectado. Nunca mira dentro de Dolphin: solo pregunta a Windows qué programa tiene abierta la ISO de ChristmasRest, así que no toca otros
+juegos. Desactívalo antes de mover o borrar la carpeta de ChristmasRest.
 
 **Nunca uses bots en Ranked ni Unranked de Slippi.** Aquí las partidas son solo locales, en una copia temporal de Dolphin sin tu cuenta de Slippi.
 No cambia tu ISO, ni tu configuración de Slippi, ni tus replays. Solo añade `GALE01r3.ini` a la carpeta `User/GameSettings` de Slippi: es el nombre
