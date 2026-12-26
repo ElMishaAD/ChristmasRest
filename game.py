@@ -398,9 +398,18 @@ def few_threads(options=onnxruntime.SessionOptions):
   return options
 
 
+def load_state(path, load_model=True, read=onnx_policies.load_state_from_disk):
+  """phillip opens the whole AI twice, the first time only for its notes. They can be read from the file, and it loads in half the time."""
+  state = read(path, load_model=False)
+  if load_model:
+    state['onnx_model'] = pathlib.Path(path).read_bytes()
+  return state
+
+
 def serve(config, stop_event=None):
   onnxruntime.disable_telemetry_events()
   onnxruntime.SessionOptions = few_threads
+  onnx_policies.load_state_from_disk = load_state
   # Our own place for libmelee's copies of the player's Dolphin folder: one that could not be deleted at the end goes now
   copies = plain_folder(pathlib.Path(config['data']) / 'temp')
   for old in os.listdir(copies):
