@@ -570,9 +570,14 @@ static void lab_after(void) {
 static int gone(char *f) { return STATE(f) < 12; }
 static void edgeguard_reset(void) {
   float edge = STAGES[seen_stage].edge, side = HSD_Randi(2) ? 1 : -1;
-  int away = 28 + HSD_Randi(25), low = HSD_Randi(45);
-  place(1, side * (edge + away), 20 - low, -side, 70);
+  n[3] = side * (edge + 28 + HSD_Randi(25)), n[4] = 20 - HSD_Randi(45);
   place(0, side * (edge - 30), 1, side, 0);
+}
+static void edgeguard_before(void) {  // n2: frames waiting, n3, n4: where
+  // The AI acts on what it saw up to 24 frames ago: a shield from when it was on the stage would be an airdodge out here, and its death
+  if (restart_in || n[0] || n[2] >= 24) return;
+  if (!movable(foe)) n[2] = 24;  // you hit it already
+  else n[2]++, release(), place(1, n[3], n[4], n[3] > 0 ? -1 : 1, 70);
 }
 static void edgeguard_after(void) {  // n0: over, n1: frames back on the stage
   if (n[0]) return;
@@ -635,7 +640,7 @@ static const Drill DRILLS[] = {
   {{"Reaction", "Reaccion"}, {"Press A as soon as it jumps", "Pulsa A en cuanto salte"}, -1, -1, 0, reaction_reset, reaction_before, reaction_after},
   {{"Flying target", "Blanco volador"}, {"Hit it before it lands", "Dale antes de que toque el suelo"}, -1, -1, 0, target_reset, 0, target_after},
   {{"Free lab", "Laboratorio"}, {"D-pad right saves the position", "Cruceta derecha guarda la posicion"}, -1, -1, 0, lab_reset, lab_before, lab_after, {{"rival stands still", "rival quieto"}, {"you move the rival (records)", "mueves al rival (graba)"}, {"rival repeats it", "el rival lo repite"}}},
-  {{"AI: edgeguard", "IA: edgeguard"}, {"Do not let the AI come back", "No dejes volver a la IA"}, -1, -1, 1, edgeguard_reset, 0, edgeguard_after},
+  {{"AI: edgeguard", "IA: edgeguard"}, {"Do not let the AI come back", "No dejes volver a la IA"}, -1, -1, 1, edgeguard_reset, edgeguard_before, edgeguard_after},
   {{"AI: recover", "IA: volver al escenario"}, {"Get back on the stage", "Vuelve al escenario"}, -1, -1, 1, recover_reset, 0, recover_after},
   {{"AI: first hit", "IA: primer golpe"}, {"Win the first hit", "Gana el primer golpe"}, -1, -1, 1, neutral_reset, 0, neutral_after},
   {{"AI: landing", "IA: aterrizar"}, {"Land without being hit", "Cae sin que te den"}, -1, -1, 1, juggle_reset, 0, juggle_after}};
