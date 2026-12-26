@@ -289,7 +289,7 @@ class Game:
     else:  # an exercise: the last one you chose, or the best you have, or the best there is
       ready = [x for x in found if models.downloaded_path(x[0])]
       model, _, _, player = next((x for x in ready if key(x[0], x[3]) == self.progress['model'].get(theirs)),
-                                 (ready or [x for x in found if x[1]] or found)[-1])
+                                 ([x for x in ready if x[1]] or ready or [x for x in found if x[1]] or found)[-1])
 
     def progress(got, size):
       self.mail.say(t('Downloading', 'Descargando') + f' {model.name[:20]}: {100 * got / size:.0f}%')

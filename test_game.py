@@ -99,4 +99,19 @@ with tempfile.TemporaryDirectory() as folder:
   g.progress_file = pathlib.Path(folder) / 'missing/progress.json'
   g.save()
   assert len(failed) == 1
+
+  # An exercise takes the best AI you have: Faynt has no rating, so only when there is nothing else. In the match you are port 1
+  model = lambda name: types.SimpleNamespace(name=name, sha256=name)
+  rows = [(model('weak'), 1000, False, None), (model('strong'), 2000, False, None), (model('best'), 3000, False, None), (model('faynt'), None, False, None)]
+  built, have = [], {'weak', 'strong', 'faynt'}
+  ai.opponents = lambda *a, **k: rows
+  game.models.downloaded_path = lambda m: m.name if m.name in have else None
+  game.models.download = lambda m, progress: m.name
+  game.eval_lib.build_agent = lambda **k: built.append(k) or types.SimpleNamespace(start=lambda: None, stop=lambda: None)
+  g.mail, g.asked = types.SimpleNamespace(say=lambda text: None), 1
+  g.load('FOX', 'FOX', -1, 3)
+  have -= {'weak', 'strong'}
+  g.progress['model'] = {}
+  g.load('FOX', 'FOX', -1, 3)
+  assert [b['path'] for b in built] == ['strong', 'faynt'] and all(b['opponent_port'] == 1 for b in built), built
 print('ok')
