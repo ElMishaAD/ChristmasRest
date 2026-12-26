@@ -109,6 +109,7 @@ def openings(state, percent, stocks):
   between = lambda low, high: (state >= low) & (state <= high)
   hurt = between(75, 91) | between(223, 232) | between(239, 243) | between(266, 304) | between(327, 338) | (state == 38)
   control = between(14, 24) | between(39, 41) | between(44, 64) | (state == 212)
+  hurt, control, stocks = hurt.tolist(), control.tolist(), stocks.tolist()  # one by one, lists are much faster than arrays
   found, start, free = [], None, 0
   for i in range(1, len(state)):
     if start is None:
