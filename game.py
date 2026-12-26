@@ -268,6 +268,8 @@ class Game:
     elif self.slow:
       self.mail.say(t('The AI is too slow on this PC', 'La IA va demasiado lenta en este PC'))
       self.slow = None
+    elif theirs in ai.UNTRAINED:
+      self.mail.say(t('Barely trained with this one: may play oddly', 'Poco entrenada con este: puede jugar raro'))
     else:
       self.mail.say(t(f'{len(found)} AIs. +: trained against yours', f'{len(found)} IAs. +: entrenada contra el tuyo'))
 

@@ -2,12 +2,13 @@
 
 Your own Melee, with a new menu inside the game: **play against strong AIs, train, and find out why you lose**.
 
-**This is a beta (0.6)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
+**This is a beta (0.7)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
 
 *[En español más abajo](#en-español)*
 
 - **AI Training**: 261 published AIs for 19 characters, from beginner to far above most people, with their level (ELO) and your wins and losses
   against each one. Each AI is downloaded the first time you choose it (20 to 200 MB).
+  A general AI also plays Bowser, Kirby, Mewtwo and Zelda, which have none of their own.
 - **Training**: 22 exercises that tell you what went wrong and by how many frames.
   - Technique: L-cancel, short hop, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
   - Defense: SDI, tech, escape grabs, out of shield.
@@ -53,7 +54,9 @@ game. Everyone builds their own with this program.
 
 - Tested on one PC: Windows 10, i7-12700KF, Slippi Dolphin 3.7.0, with a virtual controller. The AI runs on the processor and must answer 60 times a
   second. The menu tells you if your PC is too slow for it.
-- Nobody has published AIs for Bowser, Kirby, Mewtwo, Zelda, Pichu, Game and Watch or Roy. You can still play as them.
+- Nobody has published AIs for Bowser, Kirby, Mewtwo or Zelda. The general AI `super-gm` plays them, although it was barely trained with them.
+  Against its own Mario in a simulator, it won 15 of 50 games with Kirby, 10 with Zelda, 8 with Bowser and none with Mewtwo.
+- There is no AI for Pichu, Game and Watch or Roy. You can still play as them.
 - ELO is the rating published by the AI's author. It is not a Slippi rank.
 - The advice of the coach compares you with the rivals in the same replays, using simple thresholds. It is a hint, not a verdict, and neither it nor
   the exercises have been reviewed by strong players yet. Corrections are welcome. 1v1 only; games under 30 seconds are skipped.
@@ -83,10 +86,11 @@ The replay coach also works alone: `python coach.py [replays or folders] [--play
 
 Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
 
-**Esto es una beta (0.6)**: si algo falla, abre un issue y cuéntalo.
+**Esto es una beta (0.7)**: si algo falla, abre un issue y cuéntalo.
 
 - **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
   derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
+  Una IA general juega además con Bowser, Kirby, Mewtwo y Zelda, que no tienen una propia.
 - **Training**: 22 ejercicios que te dicen en qué has fallado y por cuántos fotogramas.
   - Técnica: L-cancel, salto corto, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
   - Defensa: SDI, tech, salir de agarres, salir del escudo.

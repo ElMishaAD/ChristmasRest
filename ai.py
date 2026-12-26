@@ -13,7 +13,10 @@ CHARACTERS = {
     'LINK': 'Link', 'YLINK': 'Young Link', 'NESS': 'Ness', 'BOWSER': 'Bowser', 'KIRBY': 'Kirby', 'MEWTWO': 'Mewtwo',
     'ZELDA': 'Zelda', 'PICHU': 'Pichu', 'GAMEANDWATCH': 'Game and Watch', 'ROY': 'Roy'}
 
-WITHOUT_AI = ['Bowser', 'Kirby', 'Mewtwo', 'Zelda', 'Pichu', 'Game and Watch', 'Roy']  # nobody has published one yet
+# Nobody has published an AI for these. This one was not meant for them, but it learned from everyone's replays and can play them.
+# Pichu, Game and Watch and Roy are left out on purpose.
+UNTRAINED = ('BOWSER', 'KIRBY', 'MEWTWO', 'ZELDA')
+GENERALIST = 'super-gm'
 
 
 def without_account(run):
@@ -47,7 +50,7 @@ def opponents(mine, theirs, refresh=True):
   for entry in json.loads(models.saved_index_path().read_text(encoding='utf-8'))['models']:
     ratings[entry['sha256']] = (entry.get('ratings') or {}).get(theirs)
   found = [(m, ratings.get(m.sha256), mine in m.opponents) for m in index.models
-           if theirs in m.characters and m.compatible()]
+           if (theirs in m.characters or theirs in UNTRAINED and m.name == GENERALIST) and m.compatible()]
   return sorted(found, key=lambda x: (x[1] is None, x[1] or 0, x[0].name))
 
 

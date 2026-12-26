@@ -3,6 +3,7 @@ import pathlib
 import tempfile
 
 import ai
+from slippi_ai import models
 
 
 class Console:
@@ -30,4 +31,23 @@ with tempfile.TemporaryDirectory() as folder:
     assert login.exists()
   # The temporary copy: the game starts without a login
   assert ai.without_account(run)(Console(home, folder))
+
+def published(name, characters):
+  return models.ModelInfo(name, '', name, 1, 1, 1, 'RL', characters, characters, 21)
+
+
+# Characters nobody trained an AI for: only the generalist plays them, and without a rating
+with tempfile.TemporaryDirectory() as folder:
+  saved = pathlib.Path(folder) / 'index.json'
+  saved.write_text('{"models": [{"sha256": "super-gm", "ratings": {"FOX": 3000}}]}')
+  entries = [published('super-gm', ['FOX']), published('gm', ['FOX']), published('ness', ['NESS'])]
+  models.get_index = lambda refresh: models.Index(entries)
+  models.saved_index_path = lambda: saved
+  models.ModelInfo.compatible = lambda self: True
+  names = lambda theirs: [(m.name, rating) for m, rating, _ in ai.opponents('MARIO', theirs)]
+  assert set(ai.UNTRAINED) < set(ai.CHARACTERS)
+  for character in ai.UNTRAINED:
+    assert names(character) == [('super-gm', None)], character
+  assert not any(names(character) for character in ('PICHU', 'GAMEANDWATCH', 'ROY'))
+  assert names('FOX') == [('super-gm', 3000), ('gm', None)] and names('NESS') == [('ness', None)]
 print('ok')
