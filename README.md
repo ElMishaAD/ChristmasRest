@@ -16,6 +16,9 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
   - Free lab: save the position, record the rival and make it repeat what you recorded.
   - Against an AI: edgeguard, recover, first hit, landing.
 - **Replay coach**: reads your Slippi replays, or your games against the AI, and tells you what to practice first.
+  - **Video of my mistakes**: choose one of your last games and it records the moments that cost you the most, stops at each one and explains what
+    happened, what to do, and what master players do from there. The video is saved in `Documents/ChristmasRest/clips` and stays on your PC.
+- The menu changes with the date: Christmas, New Year, Valentine's, summer and Halloween.
 
 ## Use it
 
@@ -60,6 +63,13 @@ game. Everyone builds their own with this program.
 - ELO is the rating published by the AI's author. It is not a Slippi rank.
 - The advice of the coach compares you with the rivals in the same replays, using simple thresholds. It is a hint, not a verdict, and neither it nor
   the exercises have been reviewed by strong players yet. Corrections are welcome. 1v1 only; games under 30 seconds are skipped.
+- The videos of your mistakes need [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) and the replay player of the Slippi Launcher: open any
+  replay there once. It takes about 12 seconds per mistake.
+- The network behind those videos was trained by us with 30,491 ranked games. On games it had never seen, it told who would take the next stock 71% of
+  the time (nobody can know for sure: percents and stocks alone give 69%), its percentages were right within 3 points, and what a master player did
+  next was among its three options 91% of the time. But players of platinum and master rank get about the same number of mistakes per minute, because
+  they play against people like them: use it to see what cost you a stock, not to measure your level. The reasons come from fixed rules and can be
+  wrong.
 - The program goes online only to get the list of AIs and the AIs you choose.
 
 ## Run or build from source
@@ -74,6 +84,7 @@ python test_ai.py
 python test_game.py
 python test_helper.py
 python test_melee_iso.py
+python test_mistakes.py
 pyinstaller ChristmasRest.spec
 ```
 
@@ -98,6 +109,10 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
   - Laboratorio: guarda la posición, graba al rival y haz que repita lo grabado.
   - Contra una IA: edgeguard, volver al escenario, primer golpe, aterrizar.
 - **Coach de replays**: lee tus replays de Slippi, o tus partidas contra la IA, y te dice qué practicar primero.
+  - **Vídeo de mis fallos**: elige una de tus últimas partidas y graba los momentos que más te costaron, se para en cada uno y te explica qué pasó, qué
+    hacer y qué hacen desde ahí los jugadores máster. El vídeo se guarda en `Documentos/ChristmasRest/clips` y no sale de tu PC.
+    Necesita [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) y haber abierto alguna vez un replay desde el Slippi Launcher.
+- El menú cambia con la fecha: Navidad, Año Nuevo, San Valentín, verano y Halloween.
 
 Necesitas [Slippi](https://slippi.gg) y **tu propia** ISO de Melee NTSC 1.02 sin modificar. Aquí no hay ningún archivo del juego.
 
@@ -129,7 +144,9 @@ La ISO de ChristmasRest hace que Slippi Dolphin use su perfil sin conexión, que
 Cada persona crea la suya con este programa.
 
 Solo se ha probado en un PC (Windows 10, i7-12700KF) y con un mando virtual. Windows puede avisarte porque el programa no está firmado. Los consejos y
-los ejercicios son una pista, no un veredicto, y todavía no los ha revisado ningún jugador fuerte.
+los ejercicios son una pista, no un veredicto, y todavía no los ha revisado ningún jugador fuerte. La red de los vídeos la hemos entrenado nosotros con 30.491
+partidas ranked. En partidas que nunca había visto acierta quién quita la siguiente vida el 71 % de las veces (solo con los porcentajes y las vidas ya se
+acierta el 69 %). Sirve para ver qué te costó una vida, no para medir tu nivel: a platinos y másters les encuentra casi los mismos fallos por minuto.
 
 ## Credits
 
@@ -141,6 +158,8 @@ This program is a front door to other people's work:
   not included. What we know about how Melee works inside comes from the [Melee decompilation](https://github.com/doldecomp/melee).
 - In-game training was UnclePunch's idea, and [Training Mode - Community Edition](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition)
   is the complete tool for that. None of their code is used here.
+- The network that judges your games learned from the ranked replays that [erickfm](https://huggingface.co/datasets/erickfm/melee-ranked-replays)
+  collected. We trained this one.
 - [libmelee](https://github.com/vladfi1/libmelee), [peppi-py](https://github.com/hohav/peppi-py) and [Project Slippi](https://github.com/project-slippi).
 
 Not affiliated with any of them or with Nintendo. MIT license; the libraries inside the program keep their own, see `THIRD_PARTY_LICENSES.txt`.

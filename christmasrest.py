@@ -237,7 +237,7 @@ class App:
       self.save()
       self.log = []
       self.status.set(t('Opening the game...'))
-      self.session = ai.start(dolphin=dolphin, iso=str(ours), replays=str(replays), data=str(DATA), spanish=coach.spanish)
+      self.session = ai.start(dolphin=dolphin, iso=str(ours), melee=iso, replays=str(replays), data=str(DATA), spanish=coach.spanish)
     threading.Thread(target=prepare, daemon=True).start()
 
   def ended(self):

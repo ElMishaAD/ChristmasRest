@@ -20,6 +20,7 @@ enum { LEFT = 1, RIGHT = 2, DOWN = 4, UP = 8, BTN_Z = 0x10, BTN_R = 0x20, BTN_L 
 enum { AERIAL_FIRST = 65, AERIAL_LAST = 69, LANDING_FIRST = 70, LANDING_LAST = 74 };
 
 typedef struct { float x, y, z; } Vec;
+typedef struct { int second, minute, hour, day, month, year, weekday, yearday, ms, us; } CalendarTime;  // month starts at 0
 
 extern Pad HSD_PadCopyStatus[4];  // read by menus
 extern Pad HSD_PadGameStatus[4];  // read by the fighters
@@ -37,6 +38,8 @@ void lbAudioAx_80024030(int sound);  // 0 back, 1 accept, 2 move
 void *DevText_GetGObj(void);
 DevText *DevText_Create(int id, int x, int y, int w, int h, void *buffer);
 void DevText_Show(void *gobj, DevText *);
+long long OSGetTime(void);
+void OSTicksToCalendarTime(long long ticks, CalendarTime *);
 void DevText_HideCursor(DevText *);
 void DevText_SetScale(DevText *, float, float);
 void DevText_SetBGColor(DevText *, Color);

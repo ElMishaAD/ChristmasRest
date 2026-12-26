@@ -61,5 +61,5 @@ def dolphin_running():
 
 
 def start(**config):
-  """dolphin, iso, replays, data: paths; spanish."""
+  """dolphin, iso (ours), melee (the player's), replays, data: paths; spanish."""
   return runner.SessionProcess(config)

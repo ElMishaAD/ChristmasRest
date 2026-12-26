@@ -19,6 +19,7 @@ import textwrap
 import threading
 import time
 import unicodedata
+from collections import Counter
 from ctypes import wintypes
 
 import melee
@@ -28,11 +29,12 @@ from slippi_ai import dolphin as dolphin_lib
 from slippi_ai import eval_lib, models, onnx_policies, session, utils
 
 import ai
+import clips
 import coach
 import melee_iso
 
 LINES, WIDTH, DRILLS = 12, 46, 40  # like christmasrest.c
-MODELS, LOAD, COACH = 1, 2, 3
+MODELS, LOAD, COACH, CLIPS = 1, 2, 3, 4
 DONE, WORKING, FAILED = 0, 1, 2
 HUMAN, AI = 1, 2  # ports
 
@@ -126,7 +128,7 @@ def wrap(report):
 class Game:
   def __init__(self, config):
     self.config, self.agent, self.next_agent, self.playing, self.score = config, None, None, None, None
-    self.index, self.reports, self.slow = None, {}, None
+    self.index, self.reports, self.slow, self.games = None, {}, None, []
     self.progress_file = pathlib.Path(config['data']) / 'progress.json'
     try:
       self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
@@ -229,7 +231,7 @@ class Game:
     self.asked, order = asked, list(ai.CHARACTERS)
     what, item, port = self.mail['ask'], self.mail['item'], self.mail['port']
     mine, theirs = order[self.mail['mine']], order[self.mail['theirs']]
-    job = {MODELS: self.list_models, LOAD: self.load, COACH: self.read_replays}.get(what)
+    job = {MODELS: self.list_models, LOAD: self.load, COACH: self.read_replays, CLIPS: self.make_clips}.get(what)
     if not job:
       return
     state = DONE
@@ -305,6 +307,8 @@ class Game:
 
   def read_replays(self, mine, theirs, item, port):
     against_ai, first = item >> 16, item & 0xFFFF
+    if against_ai == 2:
+      return self.list_games()
     if first == 0 or against_ai not in self.reports:
       self.mail.say(t('Reading your last replays...', 'Leyendo tus ultimos replays...'))
       out = io.StringIO()
@@ -322,6 +326,51 @@ class Game:
     self.mail.rows(lines[first:first + LINES])
     self.mail['total'] = len(lines)
     self.mail.say(f'{first + 1}-{min(first + LINES, len(lines))} / {len(lines)}')
+
+  def list_games(self):
+    """The newest games, from Slippi and against the AI, to choose one."""
+    self.mail.say(t('Looking for your last games...', 'Buscando tus ultimas partidas...'))
+    self.games = newest_games(coach.documents() / 'Slippi', pathlib.Path(self.config['replays']))
+    self.mail.rows([row for _, _, row in self.games])
+    self.mail['total'] = len(self.games)
+    self.mail.say(t('It records your mistakes and explains them', 'Graba tus fallos y te los explica') if self.games else
+                  t('No usable replays.', 'No hay partidas que sirvan.'))
+
+  def make_clips(self, mine, theirs, item, port):
+    path, player, _ = self.games[item & 0xFFFF]
+
+    def stop():
+      if self.mail['ask'] != CLIPS:  # you left the page
+        raise models.DownloadCancelled
+    video, found = clips.make(path, player, self.config['melee'], self.config['data'], pathlib.Path(self.config['replays']) / 'clips',
+                              say=self.mail.say, stop=stop)
+    if video:
+      os.startfile(video)
+    self.mail.say(t(f'{len(found)} mistakes. The video opens on your PC', f'{len(found)} fallos. El video se abre en tu PC') if video else
+                  t('No big mistakes found in this one', 'En esta no veo fallos grandes'))
+
+
+def newest_games(slippi, against_ai):
+  """[(replay, connect code or port, line for the menu)], the newest first: half of each kind, or more if the other has fewer."""
+  rows = {}
+  for folder in (slippi, against_ai):
+    games, codes, rows[folder] = [], Counter(), []
+    for when, path in sorted(((f.stat().st_mtime, f) for f in folder.rglob('*.slp')), reverse=True)[:30]:
+      with contextlib.suppress(coach.Skip):
+        games.append((when, path, coach.read(path)))
+        codes.update(c for c in map(coach.code_of, games[-1][2].start.players) if c)
+    player = HUMAN if folder == against_ai else max(codes, key=codes.get, default=None)  # you are in all of them
+    for when, path, g in games:
+      mine = [k for k, p in enumerate(g.start.players) if player in (coach.code_of(p), int(p.port) + 1)]
+      if len(mine) == 1:
+        sides = [g.frames.ports[k].leader.post for k in (mine[0], 1 - mine[0])]
+        names, stocks = zip(*((coach.CHARACTERS[int(s.character[0].as_py())][:11], int(s.stocks[-1].as_py())) for s in sides))
+        day = time.strftime('%d/%m %H:%M', time.localtime(when))
+        rows[folder].append((when, path, player, f'{day} {names[0]:>11} vs {names[1]:<11} {stocks[0]}-{stocks[1]}'))
+  online, local = rows[slippi], rows[against_ai]
+  half = LINES // 2
+  chosen = online[:max(half, LINES - len(local))] + local[:max(half, LINES - len(online))]
+  return [row[1:] for row in sorted(chosen, reverse=True)]
 
 
 def plain_folder(folder):

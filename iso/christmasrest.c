@@ -13,7 +13,7 @@ volatile struct {
   char line[WIDTH], rows[LINES][WIDTH];
   int best[DRILLS_MAX];                   // best streak of each exercise; the program keeps it between days
 } mail = {{0x43524953, 0x4D41494C}};
-enum { ASK_NOTHING, ASK_MODELS, ASK_LOAD, ASK_COACH };
+enum { ASK_NOTHING, ASK_MODELS, ASK_LOAD, ASK_COACH, ASK_CLIPS };
 enum { DONE, WORKING, FAILED };
 #define T(english, spanish_text) (mail.spanish ? spanish_text : english)
 
@@ -39,6 +39,26 @@ static Match match;
 enum { WHITE, GREEN, RED, GOLD, GREY };
 static DevText *text;
 static u8 letters[2 * 48 * 20];
+static int theme, year;  // chosen by the console's clock, which Dolphin sets to the PC's
+// from and to are month * 100 + day; it takes the first one that fits
+static const struct { int from, to; Color back; u8 title, flake; char flakes[3]; const char *hello[2]; } THEMES[] = {
+  {1231, 1231, {0x2A, 0x16, 0x46, 0xD0}, GOLD, GOLD, "+x", {"Happy New Year", "Feliz Nochevieja"}},
+  {101, 101, {0x2A, 0x16, 0x46, 0xD0}, GOLD, GOLD, "+x", {"Happy %d", "Feliz %d"}},
+  {1201, 1231, {0x12, 0x3A, 0x28, 0xD0}, RED, WHITE, "+.", {"Merry Christmas", "Feliz Navidad"}},
+  {101, 106, {0x12, 0x3A, 0x28, 0xD0}, RED, WHITE, "+.", {"Happy holidays", "Felices fiestas"}},
+  {210, 215, {0x4A, 0x14, 0x30, 0xD0}, WHITE, RED, "vo", {"Happy Valentines", "Feliz San Valentin"}},
+  {621, 831, {0x0C, 0x3C, 0x5A, 0xD0}, GOLD, GOLD, "o.", {"Happy summer", "Feliz verano"}},
+  {1015, 1102, {0x2C, 0x14, 0x08, 0xD0}, GOLD, GREY, "vx", {"Happy Halloween", "Feliz Halloween"}},
+  {0, 9999, {0x14, 0x1E, 0x32, 0xD0}, WHITE, 0, "", {"", ""}}};
+
+static void find_theme(void) {
+  CalendarTime now;
+  OSTicksToCalendarTime(OSGetTime(), &now);
+  int day = (now.month + 1) * 100 + now.day;
+  year = now.year;
+  for (theme = 0; day < THEMES[theme].from || day > THEMES[theme].to;) theme++;
+}
+
 #define PRINT(color, x, y, ...) (DevText_StoreColorIndex(text, color), DevText_SetCursorXY(text, x, y), DevText_Printf(text, __VA_ARGS__))
 
 static void panel(int x, int y, int w, int h) {
@@ -47,7 +67,7 @@ static void panel(int x, int y, int w, int h) {
   DevText_Show(DevText_GetGObj(), text);
   DevText_HideCursor(text);
   DevText_SetScale(text, 11, 18);
-  DevText_SetBGColor(text, (Color){0x12, 0x3A, 0x28, 0xD0});
+  DevText_SetBGColor(text, THEMES[theme].back);
   static const Color colors[] = {{255, 255, 255, 255}, {120, 255, 150, 255}, {255, 110, 110, 255}, {255, 220, 110, 255}, {150, 175, 160, 255}};
   for (int i = 0; i < COUNT(colors); i++) {
     DevText_StoreColorIndex(text, i);
@@ -85,6 +105,8 @@ enum { MAIN, MODELS, TRAINING, COACH };
 enum { START_NOTHING, START_AI, START_DRILL, START_VERSUS, START_MELEE };
 static int page, cursor, top, choice, leaving, loading, was_open;
 static int spot[4];  // where the cursor was in each page
+static int pick;     // the game to see again
+static const char *const SOURCES[][2] = {{"Slippi", "Slippi"}, {"against the AI", "contra la IA"}, {"video of my mistakes", "video de mis fallos"}};
 static int models;   // how many the program has for these characters
 
 static u32 pressed(void) {
@@ -104,10 +126,15 @@ static void row(int y, int selected, const char *name, const char *value, int ch
 }
 static int line_color(void) { return mail.state == FAILED ? RED : GREEN; }
 
+static int clock;  // moves what falls
+
 static void draw_menu(void) {
   if (!text) return;
   DevText_Erase(text);
-  PRINT(RED, 12, 0, "C H R I S T M A S R E S T");
+  if (page == MAIN && THEMES[theme].flakes[0])  // the lists use the same signs
+    for (int i = 0; i < 26; i++)  // behind the text; each one falls at its own pace
+      PRINT(i & 1 ? GREY : THEMES[theme].flake, (i * 29 + clock / 40 * (i & 1)) % 47, (i * 7 + clock / (12 + i % 3 * 6)) % 20, "%c", THEMES[theme].flakes[i & 1]);
+  PRINT(THEMES[theme].title, 12, 0, "C H R I S T M A S R E S T");
   const char *back = T("B: back", "B: volver");
   if (page == MAIN) {
     row(3, cursor == 0, "AI Training", "", 0);
@@ -121,6 +148,7 @@ static void draw_menu(void) {
       {"Why you lose, from your own Slippi games", "Por que pierdes, segun tus partidas de Slippi"},
       {"Local matches, as always", "Combates locales, como siempre"},
       {"Everything else in the game", "Todo lo demas del juego"}};
+    PRINT(GOLD, 2, 13, THEMES[theme].hello[!!mail.spanish], year);
     PRINT(GREEN, 2, 15, "%s", HELP[cursor][!!mail.spanish]);
     if (!was_open && (cursor == 0 || cursor == 2)) PRINT(RED, 2, 17, "%s", T("Needs the ChristmasRest program open", "Necesita el programa ChristmasRest abierto"));
   } else if (page == MODELS) {
@@ -155,12 +183,16 @@ static void draw_menu(void) {
       else PRINT(GREY, 2, 19, "%s", back);
     }
   } else {
-    row(2, cursor == 0, T("Games", "Partidas"), mail.item >> 16 ? T("against the AI", "contra la IA") : "Slippi", 1);
+    row(2, cursor == 0, T("Games", "Partidas"), SOURCES[mail.item >> 16][!!mail.spanish], 1);
     if (!was_open) PRINT(RED, 2, 4, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
-    else if (answered() && mail.state == DONE)
+    else if (mail.item >> 16 == 2) {
+      if (mail.ask == ASK_CLIPS || (answered() && mail.state == DONE))
+        for (int i = 0; i < LINES && i < mail.total; i++) PRINT(i == pick ? GOLD : WHITE, 1, 4 + i, "%c %s", i == pick ? '>' : ' ', (char *)mail.rows[i]);
+    } else if (answered() && mail.state == DONE)
       for (int i = 0; i < LINES; i++) PRINT(mail.rows[i][0] == ' ' ? WHITE : GOLD, 1, 4 + i, "%s", (char *)mail.rows[i]);
     PRINT(line_color(), 2, 18, "%s", (char *)mail.line);
-    PRINT(GREY, 2, 19, T("Up/down: read    %s", "Arriba/abajo: leer    %s"), back);
+    if (mail.item >> 16 == 2) PRINT(GREY, 2, 19, "%s   %s", T("A: make the video", "A: hacer el video"), back);
+    else PRINT(GREY, 2, 19, T("Up/down: read    %s", "Arriba/abajo: leer    %s"), back);
   }
 }
 
@@ -181,12 +213,13 @@ static void open_page(int next) {
   mail.line[0] = 0;
   if (page == MODELS) cursor = cursor > 2 ? 3 : cursor, ask(ASK_MODELS, 0);
   if (page == TRAINING && cursor > 13) top = cursor - 13;
-  if (page == COACH) cursor = 0, ask(ASK_COACH, 0);
+  if (page == COACH) cursor = pick = 0, ask(ASK_COACH, 0);
 }
 
 static void menu_enter(void *unused) {
   leaving = loading = 0;
   mail.ask = ASK_NOTHING;
+  find_theme();
   panel(56, 60, 48, 20);
   if (page == MODELS) ask(ASK_MODELS, top);
   if (page == COACH) ask(ASK_COACH, 0);
@@ -208,6 +241,7 @@ static void menu_frame(void) {
     return;
   }
   int open = program_open(), changed = open != was_open;
+  if (++clock % 6 == 0 && page == MAIN && THEMES[theme].flakes[0]) changed = 1;
   if (open && !was_open) {
     was_open = 1;
     if (page == MODELS || page == COACH) ask(page == MODELS ? ASK_MODELS : ASK_COACH, 0);
@@ -239,7 +273,11 @@ static void menu_frame(void) {
   }
   if (page == COACH) {
     int source = mail.item >> 16, first = mail.item & 0xFFFF;
-    if (side) ask(ASK_COACH, (source ^ 1) << 16);
+    if (source == 2 && !side) {
+      int games = answered() && (mail.ask == ASK_CLIPS || mail.state == DONE) ? mail.total : 0;
+      if (move && games) pick = (pick + move + games) % games;
+      if (p & BTN_A && games && open) lbAudioAx_80024030(1), ask(ASK_CLIPS, 2 << 16 | pick), changed = 1;
+    } else if (side) pick = 0, ask(ASK_COACH, (source + side + COUNT(SOURCES)) % COUNT(SOURCES) << 16);
     else if (move && answered() && mail.state == DONE) {
       int next = first + move * (LINES - 2);
       if (next < 0) next = 0;
