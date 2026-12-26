@@ -16,12 +16,25 @@ x[:, 0, mistakes.CHAR], x[:, 1, mistakes.CHAR] = 1, 18
 x[:, :, mistakes.STATE], x[:, :, 6], x[:, :, 5] = 14, 4, 6000
 x[:, 0, mistakes.X], x[:, 1, mistakes.X], x[:, 0, 7], x[:, 1, 7] = -20 * 64, 20 * 64, 1, -1
 floats = {k: v.astype(np.float32) for k, v in net.items() if v.dtype.kind == 'f'}
-chance, habits = mistakes.network(floats, x, 32)
-other, _ = mistakes.network(floats, x[:, ::-1], 32)
-assert np.allclose(chance + other, 1, atol=1e-4) and np.allclose(habits.sum(1), 1, atol=1e-4)  # both players see the same game
+chance, win, habits = mistakes.network(floats, x, 32)
+other, lose, _ = mistakes.network(floats, x[:, ::-1], 32)
+assert np.allclose(chance + other, 1, atol=1e-4) and np.allclose(win + lose, 1, atol=1e-4) and np.allclose(habits.sum(1), 1, atol=1e-4)  # both players see the same game
 hurt = x.copy()
 hurt[:, 0, mistakes.PERCENT] = 120 * 32
 assert mistakes.network(floats, hurt, 32)[0][0] < chance[0] - .1
+
+
+behind = x.copy()
+behind[:, 0, 6] = 1
+assert mistakes.network(floats, behind, 32)[1][0] < .2 < win[0]  # one stock against four
+
+# The next choice: a jump counts more than a dash, an attack more than a jump, if it comes soon enough
+state = np.array([14] * 10 + [20] * 5 + [25] * 5 + [65] * 10 + [14] * 40 + [341] * 5)
+after = mistakes.choices(state, 1)
+assert after[[0, 19, 30, 45, 46, 69, 74]].tolist() == [3, 3, 0, 0, 5, 5, 0], after
+assert mistakes.choices(state, 15)[69] == 2  # for Jigglypuff that is a jump
+beaten, far = mistakes.level([mistakes.style(x, 32)])
+assert beaten == sorted(beaten, reverse=True) and len(far) <= 2
 
 
 def side(state, percent, stocks, **more):

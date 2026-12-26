@@ -137,6 +137,37 @@ def panel(m, chance, number, total):
   return np.array(image), box
 
 
+def overview(replay, found):
+  """The first thing in the video: the whole game in one chart, with every mistake on it."""
+  image = Image.new('RGB', (WIDTH, HEIGHT), BACK)
+  draw, (left, top, right, bottom) = ImageDraw.Draw(image), (60, 130, WIDTH - 60, 420)
+  draw.text((left, 28), t('Your game', 'Tu partida'), font=font(38), fill=INK)
+  draw.text((left, 84), t('Your chances of winning the game', 'Tus opciones de ganar la partida'), font=font(20), fill=GOLD)
+  n = len(replay.win)
+  across, up = (lambda i: left + (right - left) * i / max(1, n - 1)), (lambda v: bottom - (bottom - top) * float(v))
+  for v in (0, .5, 1):
+    draw.line((left, up(v), right, up(v)), fill=LINE)
+    draw.text((left - 8, up(v)), f'{100 * v:.0f}%', font=font(15, False), fill=DIM, anchor='rm')
+  for side, color in ((replay.me, BAD), (replay.rival, GOOD)):
+    for i in np.flatnonzero(np.diff(side.stocks) < 0):
+      draw.line((across(i), top, across(i), bottom), fill=color)
+  smooth = [float(np.median(replay.win[max(0, i - 30):i + 31])) for i in range(0, n, 6)]
+  draw.line([(across(6 * i), up(v)) for i, v in enumerate(smooth)], fill=INK, width=3)
+  draw.text((right, 90), t('red: you lose a stock   green: they do', 'rojo: pierdes una vida   verde: la pierde el rival'), font=font(16, False), fill=DIM, anchor='ra')
+  for number, m in enumerate(found, 1):
+    x, y = across(m['s']), up(smooth[min(m['s'] // 6, len(smooth) - 1)])
+    draw.ellipse((x - 13, y - 13, x + 13, y + 13), fill=GOLD)
+    draw.text((x, y), str(number), font=font(17), fill=BACK, anchor='mm')
+    minutes, seconds = divmod(m['s'] // 60, 60)
+    column, row = divmod(number - 1, 3)
+    draw.text((left + 580 * column, 446 + 40 * row), f"{number}.  {minutes}:{seconds:02d}  {m['title']}", font=font(21), fill=INK)
+  beaten, _ = mistakes.level([mistakes.style(replay.x, replay.stage)])
+  draw.text((left, 596), t('How close your choices are to a master, in this game', 'Cuánto se parecen tus decisiones a las de un máster, en esta partida'), font=font(20), fill=GOLD)
+  draw.text((left, 632), t(f'More than in {beaten[0]}% of platinum games, {beaten[1]}% of diamond and {beaten[2]}% of master',
+                           f'Más que en el {beaten[0]}% de las partidas de platino, el {beaten[1]}% de diamante y el {beaten[2]}% de máster'), font=font(21), fill=INK)
+  return image
+
+
 def paused(frame, title):
   image = Image.fromarray(np.concatenate([(frame[:, :GAME] * .62).astype(np.uint8), frame[:, GAME:]], 1))
   draw, size = ImageDraw.Draw(image), 40
@@ -145,6 +176,17 @@ def paused(frame, title):
   draw.rounded_rectangle((GAME / 2 - draw.textlength(title, font=font(size)) / 2 - 18, 96, GAME / 2 + draw.textlength(title, font=font(size)) / 2 + 18, 164), 8, fill=BACK)
   draw.text((GAME / 2, 130), title, font=font(size), fill=BAD, anchor='mm')
   return np.array(image)
+
+
+CODEC = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart']  # the same in every part, to join them
+
+
+def slide(ffmpeg, image, seconds, out):
+  picture = out.with_suffix('.png')
+  image.save(picture)
+  subprocess.run([ffmpeg, '-v', 'error', '-y', '-loop', '1', '-framerate', '60', '-t', str(seconds), '-i', str(picture), '-f', 'lavfi', '-t', str(seconds),
+                  '-i', 'anullsrc=r=32000:cl=stereo', *CODEC, str(out)], check=True, **HIDDEN)
+  picture.unlink()
 
 
 def edit(ffmpeg, video, sound, m, chance, number, total, out):
@@ -157,8 +199,7 @@ def edit(ffmpeg, video, sound, m, chance, number, total, out):
   read = subprocess.Popen([ffmpeg, '-v', 'error', '-i', str(video), '-vf', f'scale={GAME}:{HEIGHT}', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
                           stdout=subprocess.PIPE, **HIDDEN)
   write = subprocess.Popen([ffmpeg, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{WIDTH}x{HEIGHT}', '-r', '60', '-i', '-', '-i', str(sound),
-                            '-filter_complex', audio, '-map', '0:v', '-map', '[sound]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
-                            '-c:a', 'aac', '-shortest', '-movflags', '+faststart', str(out)], stdin=subprocess.PIPE, **HIDDEN)
+                            '-filter_complex', audio, '-map', '0:v', '-map', '[sound]', *CODEC, str(out)], stdin=subprocess.PIPE, **HIDDEN)
   size = GAME * HEIGHT * 3
   for i in range(n):
     raw = read.stdout.read(size)
@@ -199,6 +240,8 @@ def make(path, player, iso, data, folder, most=6, say=lambda text: None, stop=la
     edit(ffmpeg, video, sound, m, replay.chance[m['a']:b], number, len(found), parts[-1])
   if not parts:
     return None, found
+  parts.insert(0, folder / f'{pathlib.Path(path).stem}-0.mp4')
+  slide(ffmpeg, overview(replay, found), 8, parts[0])
   whole, order = folder / f'{pathlib.Path(path).stem}.mp4', folder / 'order.txt'
   order.write_text(''.join(f"file '{p.name}'\n" for p in parts), encoding='utf-8')
   subprocess.run([ffmpeg, '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', str(order), '-c', 'copy', '-movflags', '+faststart', str(whole)], check=True, **HIDDEN)

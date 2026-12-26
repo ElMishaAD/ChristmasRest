@@ -48,7 +48,14 @@ SPANISH = {
     'none': 'ninguno', 'you': 'tú', 'rivals': 'rivales',
     'Reading {} replays...': 'Leyendo {} replays...',
     'GAMES': 'PARTIDAS', 'PUNISHES': 'CASTIGOS', 'DEATHS': 'MUERTES', 'L-CANCELS': 'L-CANCELS', 'HABITS': 'HÁBITOS',
-    'PRACTICE THIS FIRST': 'PRACTICA ESTO PRIMERO',
+    'PRACTICE THIS FIRST': 'PRACTICA ESTO PRIMERO', 'LEVEL': 'NIVEL',
+    'What you choose to do is closer to a master than in {}% of platinum games, {}% of diamond and {}% of master.':
+        'Lo que decides hacer se parece más a un máster que en el {}% de las partidas de platino, el {}% de diamante y el {}% de máster.',
+    'There is no data below platinum, so further down it only tells you that you are not there yet.':
+        'No hay datos por debajo de platino: más abajo solo te dice que aún no has llegado.',
+    'Where you look least like a master: {}': 'Donde menos pareces un máster: {}',
+    'It looks at when you attack, defend or wait, not at your technique or whether you win. With few games, a hint.':
+        'Mira cuándo atacas, te defiendes o esperas, no tu técnica ni si ganas. Con pocas partidas, es una pista.',
     '{} games as {}: {} won, {} lost{}': '{} partidas con {}: {} ganadas, {} perdidas{}',
     ', {} undecided': ', {} sin decidir',
     '{}: {} openings, {:.0f}% average damage, {:.1f} openings per kill':
@@ -218,6 +225,8 @@ def analyze(game, code, port):
   me, rival = Side(game.frames.ports[k], keep), Side(game.frames.ports[1 - k], keep)
   me.count(rival)
   rival.count(me)
+  import mistakes  # it imports this file
+  me.style = lambda: mistakes.style(mistakes.table(game, k)[1], game.start.stage)
   quitter = game.end.lras_initiator if game.end else None
   a, b = (me.stocks[-1], -me.percent[-1]), (rival.stocks[-1], -rival.percent[-1])
   if quitter is not None:
@@ -296,6 +305,16 @@ def report(games):
     if not tips:
       print('  ' + t('Nothing stands out against these rivals.'))
     print('  ' + t('Compared only with the rivals in these replays. Treat it as a hint, not a verdict.'))
+
+  import mistakes
+  beaten, far = mistakes.level([s.style() for s in me[-50:]])  # enough, and each one takes a moment
+  print('\n' + t('LEVEL'))
+  print('  ' + t('What you choose to do is closer to a master than in {}% of platinum games, {}% of diamond and {}% of master.', *beaten))
+  if beaten[0] < 10:
+    print('  ' + t('There is no data below platinum, so further down it only tells you that you are not there yet.'))
+  if far:
+    print('  ' + t('Where you look least like a master: {}', ', '.join(t(mistakes.NAMES.get(what, what) if spanish else what) for what in far)))
+  print('  ' + t('It looks at when you attack, defend or wait, not at your technique or whether you win. With few games, a hint.'))
 
   print('\n' + t('PUNISHES'))
   for who, victims in (('you', rivals), ('rivals', me)):

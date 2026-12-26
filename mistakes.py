@@ -2,7 +2,9 @@
 
 A small network trained on ranked games looks at every frame and says how likely you are to win the current stock. Where that
 drops, something went wrong; the reasons come from plain rules about what both players were doing.
+The same network knows what each rank does next, so it also tells which rank your choices look like.
 """
+import functools
 import pathlib
 
 import numpy as np
@@ -13,7 +15,8 @@ NET = pathlib.Path(__file__).with_name('mistakes.npz')
 STAGES = {2: 63.35, 3: 87.75, 8: 56., 28: 77.27, 31: 68.4, 32: 85.57}  # where the ledge is; the network knows them in this order
 OPTIONS = ['wait', 'move', 'jump', 'aerial', 'ground attack', 'special', 'shield', 'grab', 'roll', 'spotdodge', 'airdodge', 'got hit']
 CHAR, STATE, X, Y, PERCENT, JUMPS, AIR = 0, 1, 2, 3, 4, 8, 9
-MASTER = 5  # the rank the network is asked to think of
+PLATINUM, MASTER = 0, 5  # ranks the network can be asked to think of
+AHEAD = 24  # frames in which the next choice is looked for
 ATTACKS = {**dict.fromkeys(range(44, 50), 'jab'), 50: 'dash attack', **dict.fromkeys(range(51, 56), 'ftilt'), 56: 'utilt', 57: 'dtilt',
            **dict.fromkeys(range(58, 63), 'fsmash'), 63: 'usmash', 64: 'dsmash', 65: 'nair', 66: 'fair', 67: 'bair', 68: 'uair', 69: 'dair',
            **coach.AERIAL_LANDING}
@@ -65,8 +68,34 @@ def player(post, keep):
   return np.stack([np.asarray(x).astype(np.int16) for x in columns], 1)
 
 
-def network(net, x, stage):
-  """x[n, 2, 18] -> per frame: chance of winning this stock for player 0, and what masters do there next."""
+def choices(state, character):
+  """What the player does next in every frame, as an index of OPTIONS. The network was trained with exactly these."""
+  now, jumps = np.zeros(len(state), int), (state >= 341) & (state <= 345) if character in coach.MULTIJUMP else np.zeros(len(state), bool)
+  for what, low, high in ((1, 15, 23), (2, 24, 34), (3, 65, 74), (4, 44, 64), (6, 178, 182), (7, 212, 222), (8, 233, 234), (9, 235, 235), (10, 236, 236)):
+    now[between(state, low, high)] = what
+  now[(state >= 341) & ~jumps], now[jumps], now[is_hurt(state)] = 5, 2, 11
+  frame, following = np.arange(len(state)), np.zeros(len(state), int)
+
+  def soon(at):
+    """In which frames one of these comes within AHEAD, and the first one after each."""
+    k = np.searchsorted(at, frame, side='right')
+    near = k < len(at)
+    near[near] = at[k[near]] - frame[near] <= AHEAD
+    return near, at[k[near]]
+  for what in (1, 2):  # a jump says more than a dash
+    following[soon(np.flatnonzero(now == what))[0]] = what
+  near, first = soon(np.flatnonzero((np.diff(now, prepend=now[0]) != 0) & (now >= 3)))
+  following[near] = now[first]
+  return following
+
+
+@functools.cache
+def weights():
+  return {key: value.astype(np.float32) for key, value in np.load(NET).items() if value.dtype.kind == 'f'}
+
+
+def network(net, x, stage, rank=MASTER):
+  """x[n, 2, 18] -> per frame: chance of winning this stock and the game for player 0, and what that rank does there next."""
   n, stage = len(x), next((i + 1 for i, s in enumerate(STAGES) if s == stage), 0)
   c = lambda k: x[..., k]
   relu, layer = lambda v: np.maximum(v, 0), lambda k, v: v @ net[k + '_w'] + net[k + '_b']
@@ -78,7 +107,7 @@ def network(net, x, stage):
   char, state = c(CHAR).astype(int).clip(0, 26), c(STATE).astype(int)
   action = np.where(state < 341, state, 341 + char * 60 + (state - 341).clip(0, 59))  # from 341 on each character has their own
   each = relu(layer('enc', np.concatenate([net['char'][char], net['act'][action], numbers], -1)))
-  game = np.broadcast_to(np.concatenate([net['stage'][stage], net['rank'][MASTER + 1]]), (n, 16))
+  game = np.broadcast_to(np.concatenate([net['stage'][stage], net['rank'][rank + 1]]), (n, 16))
   place = x[..., [X, Y]] / 3200
 
   def view(a, b):
@@ -91,25 +120,45 @@ def network(net, x, stage):
     k += 1
   out = layer('out', norm(h))
   habits = np.exp(out[:n, 2:14] - out[:n, 2:14].max(-1, keepdims=True))
-  return 1 / (1 + np.exp(out[:n, 0] - out[n:, 0])), habits / habits.sum(-1, keepdims=True)
+  return 1 / (1 + np.exp(out[:n, 0] - out[n:, 0])), 1 / (1 + np.exp(out[n:, 1] - out[:n, 1])), habits / habits.sum(-1, keepdims=True)
+
+
+def table(game, k):
+  """(frames of the replay in use, x) from the side of player k (0 or 1)."""
+  ids = np.array(game.frames.id)
+  keep = coach.final_frames(ids)
+  keep = keep[ids[keep] >= 0]
+  return keep, np.stack([player(game.frames.ports[side].leader.post, keep) for side in (k, 1 - k)], 1)
+
+
+def style(x, stage):
+  """How much more the choices of player 0 look like a master's than like a platinum's, for each of OPTIONS."""
+  now, x = choices(x[:, 0, STATE].astype(int), int(x[0, 0, CHAR]))[::AHEAD], x[::AHEAD]
+  master, platinum = (np.take_along_axis(network(weights(), x, stage, rank)[2], now[:, None], 1)[:, 0] for rank in (MASTER, PLATINUM))
+  score = np.bincount(now, np.log(master + 1e-9) - np.log(platinum + 1e-9), len(OPTIONS)) / len(x)
+  score[-1] = 0  # getting hit is not a choice
+  return score
+
+
+def level(styles):
+  """Of one or more games: % of the games of platinum, diamond and master players that they beat, and the choices furthest from a master's."""
+  known, mean = np.load(NET), np.mean(styles, 0)
+  far = (mean[:-1] - known['style_mean']) / known['style_sd']
+  return [round(100 * float(np.mean(known['levels'][k] < mean.sum()))) for k in range(3)], [OPTIONS[k] for k in np.argsort(far)[:2] if far[k] < 0]
 
 
 class Replay:
   """A game from the side of player k (0 or 1)."""
 
   def __init__(self, game, k):
-    ids = np.array(game.frames.id)
-    keep = coach.final_frames(ids)
-    keep = keep[ids[keep] >= 0]
+    keep, self.x = table(game, k)
     ports = [game.frames.ports[k], game.frames.ports[1 - k]]
-    self.first, self.stage = int(ids[keep[0]]), game.start.stage
+    self.first, self.stage = int(game.frames.id[int(keep[0])].as_py()), game.start.stage
     self.me, self.rival = (coach.Side(p, keep) for p in ports)
-    self.x = np.stack([player(p.leader.post, keep) for p in ports], 1)
     stick = ports[0].leader.pre.joystick
     self.stick = np.stack([np.array(stick.x)[keep], np.array(stick.y)[keep]], 1)
-    net = {key: value.astype(np.float32) for key, value in np.load(NET).items() if value.dtype.kind == 'f'}
-    parts = [network(net, self.x[i:i + 4096], self.stage) for i in range(0, len(self.x), 4096)]
-    self.chance, self.habits = (np.concatenate(p) for p in zip(*parts))
+    parts = [network(weights(), self.x[i:i + 4096], self.stage) for i in range(0, len(self.x), 4096)]
+    self.chance, self.win, self.habits = (np.concatenate(p) for p in zip(*parts))
 
   def off_stage(self, i, who=0):
     x, y, air = self.x[i, who, [X, Y, AIR]]
@@ -257,7 +306,7 @@ def find(r, least=.08):
   """The mistakes of a Replay, the most expensive first. s: the frame where it shows; d: a moment before, when you could still choose."""
   chance, me, rival, n, found = r.chance, r.me, r.rival, len(r.x), []
   deaths = list(np.flatnonzero(np.diff(me.stocks) < 0) + 1)
-  weights = dict(zip(*(np.load(NET)[k].tolist() for k in ('kinds', 'weights'))))
+  matters = dict(zip(*(np.load(NET)[k].tolist() for k in ('kinds', 'weights'))))
 
   def add(s, d, end, before, after, killed, why):
     found.append(dict(s=int(s), d=int(d), end=int(end), before=float(before), after=float(after), drop=float(before - after), killed=killed,
@@ -303,7 +352,7 @@ def find(r, least=.08):
              t('After the first hit, dash after them and cover where they will land.', 'Tras el primer golpe, síguele con dash y cubre donde va a caer.'))
     add(peak, peak, end, chance[peak], chance[end], False, why)
 
-  found = sorted((m for m in found if m['drop'] >= least), key=lambda m: -m['drop'] * weights.get(m['kind'], 1.))
+  found = sorted((m for m in found if m['drop'] >= least), key=lambda m: -m['drop'] * matters.get(m['kind'], 1.))
   chosen = []
   for m in found:  # one per moment
     if all(m['s'] > o['end'] or m['end'] < o['s'] for o in chosen):
