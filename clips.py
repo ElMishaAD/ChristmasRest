@@ -203,7 +203,7 @@ def make(path, player, iso, data, folder, most=6, say=lambda text: None, stop=la
     m['a'] = max(0, m['d'] - 110)
     b = min(last, max(m['s'] + 60, min(m['end'] + 45, m['a'] + LONGEST)))
     video, sound = record(dolphin, iso, path, m['a'] + replay.first, b + replay.first + 6, stop)
-    parts.append(folder / f"{pathlib.Path(path).stem}-{number}.mp4")
+    parts.append(folder / f'{number}.mp4')  # not the replay's name: ffmpeg's list does not take every sign
     edit(ffmpeg, video, sound, m, replay.chance[m['a']:b], number, len(found), parts[-1])
   if not parts:
     return None, found
