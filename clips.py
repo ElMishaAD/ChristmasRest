@@ -50,8 +50,11 @@ def private_dolphin(data):
   if not exe.exists():
     raise Missing(t('First open a replay in the Slippi Launcher', 'Abre antes un replay en el Slippi Launcher'))
   if not (copy / exe.name).exists() or (copy / exe.name).stat().st_mtime != exe.stat().st_mtime:
-    shutil.rmtree(copy, ignore_errors=True)
-    shutil.copytree(original, copy, ignore=shutil.ignore_patterns('Dump', 'Cache', 'Logs', 'ScreenShots', 'StateSaves'))
+    unfinished = copy.with_name('playback.part')  # the game may be closed in the middle
+    for old in (copy, unfinished):
+      shutil.rmtree(old, ignore_errors=True)
+    shutil.copytree(original, unfinished, ignore=shutil.ignore_patterns('Dump', 'Cache', 'Logs', 'ScreenShots', 'StateSaves'))
+    unfinished.rename(copy)
   for file, values in SETTINGS.items():
     path = copy / 'User/Config' / file
     text = path.read_text(encoding='utf-8-sig', errors='replace')

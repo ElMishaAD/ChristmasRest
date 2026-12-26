@@ -124,4 +124,24 @@ for coach.spanish in (False, True):
     except clips.Missing as e:
       assert len(game.plain(str(e))) < game.WIDTH, e
 shutil.which = which
+
+# The copy of the playback Dolphin is made again if the game was closed in the middle
+with tempfile.TemporaryDirectory() as folder:
+  os.environ['APPDATA'] = folder
+  config = pathlib.Path(folder) / 'Slippi Launcher/playback/User/Config'
+  config.mkdir(parents=True)
+  (config.parents[1] / 'Slippi Dolphin.exe').write_text('')
+  for name in clips.SETTINGS:
+    (config / name).write_text('Volume = 25\n')
+  copytree = shutil.copytree
+  def closed(source, target, **k):
+    pathlib.Path(target).mkdir()
+    shutil.copy2(source / 'Slippi Dolphin.exe', target)
+    raise KeyboardInterrupt
+  shutil.copytree = closed
+  try:
+    clips.private_dolphin(folder)
+  except KeyboardInterrupt:
+    shutil.copytree = copytree
+  assert (clips.private_dolphin(folder) / 'User/Config/Dolphin.ini').read_text() == 'Volume = 0\n'
 print('ok')
