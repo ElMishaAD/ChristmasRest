@@ -1,6 +1,7 @@
 """Local games against phillip, vladfi1's AI (https://github.com/vladfi1/slippi-ai)."""
 import json
 import os
+import pathlib
 import subprocess
 
 from slippi_ai import models, session
@@ -17,6 +18,10 @@ CHARACTERS = {
 # Pichu, Game and Watch and Roy are left out on purpose.
 UNTRAINED = ('BOWSER', 'KIRBY', 'MEWTWO', 'ZELDA')
 GENERALIST = 'super-gm'
+
+# player: the models whose author trained them to play like that player too. It comes from the models' own metadata.
+# Hungrybox, Mang0, Wizzrobe, M2K and others asked not to be in any AI: never add them.
+PLAYERS = json.loads(pathlib.Path(__file__).with_name('players.json').read_text(encoding='utf-8'))
 
 
 def without_account(run):
@@ -44,14 +49,21 @@ runner._child_main = _serve  # SessionProcess starts whatever this is
 
 
 def opponents(mine, theirs, refresh=True):
-  """(model, rating or None, trained against `mine`) for every AI that plays `theirs`, easiest first."""
+  """(model, rating or None, trained against `mine`, player or None) for every AI that plays `theirs`:
+  the ones that play like someone, each with its best model, and then all of them, easiest first."""
   index = models.get_index(refresh=refresh)
   ratings = {}
   for entry in json.loads(models.saved_index_path().read_text(encoding='utf-8'))['models']:
     ratings[entry['sha256']] = (entry.get('ratings') or {}).get(theirs)
-  found = [(m, ratings.get(m.sha256), mine in m.opponents) for m in index.models
+  found = [(m, ratings.get(m.sha256), mine in m.opponents, None) for m in index.models
            if (theirs in m.characters or theirs in UNTRAINED and m.name == GENERALIST) and m.compatible()]
-  return sorted(found, key=lambda x: (x[1] is None, x[1] or 0, x[0].name))
+  found.sort(key=lambda x: (x[1] is None, x[1] or 0, x[0].name))
+  styles = []
+  for player, names in PLAYERS.items():
+    able = [x for x in found if x[0].name in names]
+    if able:
+      styles.append(max(able, key=lambda x: (x[2], x[1] or 0))[:3] + (player,))
+  return styles + found
 
 
 def dolphin_running():

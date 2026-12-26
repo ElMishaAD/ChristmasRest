@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 a = Analysis(
     ['christmasrest.py'],
-    datas=collect_data_files('melee') + [('iso/christmasrest.bin', 'iso'), ('mistakes.npz', '.')],
+    datas=collect_data_files('melee') + [('iso/christmasrest.bin', 'iso'), ('mistakes.npz', '.'), ('players.json', '.')],
     binaries=collect_dynamic_libs('onnxruntime'),
     excludes=['jax', 'jaxlib', 'tensorflow', 'tensorflow_probability', 'wandb', 'pandas', 'IPython', 'matplotlib',
               'PySide6'],

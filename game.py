@@ -117,6 +117,10 @@ def t(english, spanish):
   return spanish if coach.spanish else english
 
 
+def key(model, player):
+  return f'{model.sha256}:{player}' if player else model.sha256
+
+
 def wrap(report):
   lines = []
   for line in plain(report).splitlines():
@@ -259,10 +263,10 @@ class Game:
     self.finish()
     found = self.found(mine, theirs)
     rows = []
-    for m, rating, knows in found[first:first + 10]:
-      won, lost = self.progress['games'].get(m.sha256, (0, 0))
+    for m, rating, knows, player in found[first:first + 10]:
+      won, lost = self.progress['games'].get(key(m, player), (0, 0))
       status = t('ready', 'lista') if models.downloaded_path(m) else f'{m.size / 1e6:.0f}MB'
-      rows.append(f"{'+' if knows else ' '}{m.name[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
+      rows.append(f"{'+' if knows else ' '}{(t('like ', 'como ') + player if player else m.name)[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
     self.mail.rows(rows)
     self.mail['total'] = len(found)
     if not found:
@@ -280,10 +284,11 @@ class Game:
     if not found:
       raise RuntimeError(t('no AI plays this character', 'no hay IA para este personaje'))
     if item >= 0:
-      model = found[item][0]
+      model, _, _, player = found[item]
     else:  # an exercise: the last one you chose, or the best you have, or the best there is
-      ready = [m for m, _, _ in found if models.downloaded_path(m)]
-      model = next((m for m in ready if m.sha256 == self.progress['model'].get(theirs)), (ready or [m for m, r, _ in found if r] or [found[0][0]])[-1])
+      ready = [x for x in found if models.downloaded_path(x[0])]
+      model, _, _, player = next((x for x in ready if key(x[0], x[3]) == self.progress['model'].get(theirs)),
+                                 (ready or [x for x in found if x[1]] or found)[-1])
 
     def progress(got, size):
       self.mail.say(t('Downloading', 'Descargando') + f' {model.name[:20]}: {100 * got / size:.0f}%')
@@ -295,14 +300,16 @@ class Game:
     flags = utils.map_nt(lambda flag: flag.default, session.player_flags()['ai'])
     flags['path'] = path
     flags['onnx']['providers'] = [onnx_policies.CPU]
+    if player:
+      flags['name'] = player
     agent = eval_lib.build_agent(port=AI, opponent_port=port, console_delay=self.delay, **flags)
     agent.start()
-    old, self.next_agent = self.agent, (agent, model.sha256)
+    old, self.next_agent = self.agent, (agent, key(model, player))
     if old is not None:
       self.agent = None
       old.stop()
-    if self.progress['model'].get(theirs) != model.sha256:
-      self.progress['model'][theirs] = model.sha256
+    if self.progress['model'].get(theirs) != key(model, player):
+      self.progress['model'][theirs] = key(model, player)
       self.save()
 
   def read_replays(self, mine, theirs, item, port):
