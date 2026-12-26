@@ -132,7 +132,7 @@ def wrap(report):
 class Game:
   def __init__(self, config):
     self.config, self.agent, self.next_agent, self.playing, self.score = config, None, None, None, None
-    self.index, self.reports, self.slow, self.games = None, {}, None, []
+    self.index, self.reports, self.slow, self.games, self.saving = None, {}, None, [], threading.Lock()
     self.progress_file = pathlib.Path(config['data']) / 'progress.json'
     try:
       self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
@@ -142,8 +142,12 @@ class Game:
 
   def save(self):
     unfinished = self.progress_file.with_suffix('.part')
-    unfinished.write_text(json.dumps(self.progress), encoding='utf-8')
-    os.replace(unfinished, self.progress_file)
+    try:
+      with self.saving:  # three threads come here
+        unfinished.write_text(json.dumps(self.progress), encoding='utf-8')
+        os.replace(unfinished, self.progress_file)
+    except OSError:  # a full disk must not end the game
+      logging.exception('Could not save the progress.')
 
   # The frames of the game, for the AI
 

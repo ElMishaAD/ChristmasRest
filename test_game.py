@@ -88,4 +88,15 @@ with tempfile.TemporaryDirectory() as folder:
   g.next_agent = agent, 'fox'
   play(g, fight(-123, **first), fight(-122, p1=0, p2=2), menu())
   assert g.progress['games'] == {'fox': [0, 1]} and not agent.seen
+
+  # Three threads save the progress, and a full disk does not end the game
+  failed = []
+  game.logging.exception = failed.append
+  threads = [threading.Thread(target=lambda: [g.save() for _ in range(50)]) for _ in range(3)]
+  [thread.start() for thread in threads]
+  [thread.join() for thread in threads]
+  assert not failed and game.Game(dict(data=folder)).progress == g.progress
+  g.progress_file = pathlib.Path(folder) / 'missing/progress.json'
+  g.save()
+  assert len(failed) == 1
 print('ok')
