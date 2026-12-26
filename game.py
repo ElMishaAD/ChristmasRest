@@ -152,7 +152,7 @@ class Game:
     options.path, options.iso = self.config['dolphin'], self.config['iso']
     options.copy_home_directory, options.fullscreen = True, None  # keep the player's controller and video settings
     options.save_replays, options.replay_dir = True, self.config['replays']
-    self.delay = options.online_delay
+    options.online_delay = 0  # it delays everybody's controller; the AIs that must wait do it themselves
     self.dolphin = dolphin_lib.Dolphin(
         players={HUMAN: dolphin_lib.Human(), AI: dolphin_lib.AI()}, **options.to_kwargs())
     self.dolphin._menuing_controllers = []  # our menu chooses the characters
@@ -269,20 +269,14 @@ class Game:
       rows.append(f"{'+' if knows else ' '}{(t('like ', 'como ') + player if player else m.name)[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
     self.mail.rows(rows)
     self.mail['total'] = len(found)
-    if not found:
-      self.mail.say(t('There is no AI for this one here yet', 'Aqui aun no hay IA para este'))
-    elif self.slow:
+    if self.slow:
       self.mail.say(t('The AI is too slow on this PC', 'La IA va demasiado lenta en este PC'))
       self.slow = None
-    elif theirs in ai.UNTRAINED:
-      self.mail.say(t('Barely trained with this one: may play oddly', 'Poco entrenada con este: puede jugar raro'))
     else:
-      self.mail.say(t(f'{len(found)} AIs. +: trained against yours', f'{len(found)} IAs. +: entrenada contra el tuyo'))
+      self.mail.say(t(f'{len(found)} AIs. +: knows yours. d0: reacts instantly', f'{len(found)} IAs. +: vs el tuyo. d0: reaccion al acto'))
 
   def load(self, mine, theirs, item, port):
     found = self.found(mine, theirs)
-    if not found:
-      raise RuntimeError(t('no AI plays this character', 'no hay IA para este personaje'))
     if item >= 0:
       model, _, _, player = found[item]
     else:  # an exercise: the last one you chose, or the best you have, or the best there is
@@ -302,7 +296,7 @@ class Game:
     flags['onnx']['providers'] = [onnx_policies.CPU]
     if player:
       flags['name'] = player
-    agent = eval_lib.build_agent(port=AI, opponent_port=port, console_delay=self.delay, **flags)
+    agent = eval_lib.build_agent(port=AI, opponent_port=port, console_delay=0, **flags)
     agent.start()
     old, self.next_agent = self.agent, (agent, key(model, player))
     if old is not None:

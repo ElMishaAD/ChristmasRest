@@ -14,10 +14,11 @@ CHARACTERS = {
     'LINK': 'Link', 'YLINK': 'Young Link', 'NESS': 'Ness', 'BOWSER': 'Bowser', 'KIRBY': 'Kirby', 'MEWTWO': 'Mewtwo',
     'ZELDA': 'Zelda', 'PICHU': 'Pichu', 'GAMEANDWATCH': 'Game and Watch', 'ROY': 'Roy'}
 
-# Phillip has no AI made for these. This one was not meant for them, but it learned from everyone's replays and can play them.
-# Pichu, Game and Watch and Roy are left out on purpose.
-UNTRAINED = ('BOWSER', 'KIRBY', 'MEWTWO', 'ZELDA')
-GENERALIST = 'super-gm'
+# Frisson Labs' AI, the only one that plays everybody. We converted it to phillip's format, so our releases serve it.
+FAYNT = models.ModelInfo(
+    name='faynt-10m-d0', url='https://github.com/ElMishaAD/ChristmasRest/releases/download/v0.8.0-beta/faynt-10m-d0.onnx',
+    sha256='8635666aeec3ad8fc5b94b33d5e65a176262fe073012dab1aeb3884e6e69df7d', size=41616542, format_version=1,
+    batch_size=1, agent_type='RL', characters=list(CHARACTERS), opponents=[], delay=0)
 
 # player: the models whose author trained them to play like that player too. It comes from the models' own metadata.
 # Hungrybox, Mang0, Wizzrobe, M2K and others asked not to be in any AI: never add them.
@@ -55,8 +56,8 @@ def opponents(mine, theirs, refresh=True):
   ratings = {}
   for entry in json.loads(models.saved_index_path().read_text(encoding='utf-8'))['models']:
     ratings[entry['sha256']] = (entry.get('ratings') or {}).get(theirs)
-  found = [(m, ratings.get(m.sha256), mine in m.opponents, None) for m in index.models
-           if (theirs in m.characters or theirs in UNTRAINED and m.name == GENERALIST) and m.compatible()]
+  found = [(m, ratings.get(m.sha256), mine in m.opponents, None) for m in [*index.models, FAYNT]
+           if theirs in m.characters and m.compatible()]
   found.sort(key=lambda x: (x[1] is None, x[1] or 0, x[0].name))
   styles = []
   for player, names in PLAYERS.items():

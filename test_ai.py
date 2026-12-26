@@ -36,25 +36,23 @@ def published(name, characters):
   return models.ModelInfo(name, '', name, 1, 1, 1, 'RL', characters, characters, 21)
 
 
-# Characters nobody trained an AI for: only the generalist plays them, and without a rating
+# Faynt plays everybody, and is the only one for some. It comes last: nobody has published its rating
 with tempfile.TemporaryDirectory() as folder:
   saved = pathlib.Path(folder) / 'index.json'
   saved.write_text('{"models": [{"sha256": "super-gm", "ratings": {"FOX": 3000}}]}')
   entries = [published('super-gm', ['FOX']), published('gm', ['FOX']), published('ness', ['NESS'])]
   models.get_index = lambda refresh: models.Index(entries)
   models.saved_index_path = lambda: saved
+  assert ai.FAYNT.compatible()
   models.ModelInfo.compatible = lambda self: True
-  names = lambda theirs: [(m.name, rating) for m, rating, _, _ in ai.opponents('MARIO', theirs)]
-  assert set(ai.UNTRAINED) < set(ai.CHARACTERS)
-  for character in ai.UNTRAINED:
-    assert names(character) == [('super-gm', None)], character
-  assert not any(names(character) for character in ('PICHU', 'GAMEANDWATCH', 'ROY'))
-  assert names('FOX') == [('super-gm', 3000), ('gm', None)] and names('NESS') == [('ness', None)]
+  names = lambda theirs: [m.name for m, _, _, _ in ai.opponents('MARIO', theirs)]
+  assert all(ai.FAYNT.name in names(character) for character in ai.CHARACTERS) and names('ROY') == [ai.FAYNT.name]
+  assert names('FOX') == ['super-gm', ai.FAYNT.name, 'gm'] and names('NESS') == [ai.FAYNT.name, 'ness']
 
   # A player: one line, first, with the best model against yours. Those who asked to be left out never appear
   zain = [name for name in ai.PLAYERS['Zain'] if name not in ai.PLAYERS['Kodorin']][:2]
   entries[:] = [published(zain[0], ['MARTH']), models.ModelInfo(zain[1], '', zain[1], 1, 1, 1, 'RL', ['MARTH'], ['MARIO'], 21)]
   assert [(m.name, player) for m, _, _, player in ai.opponents('MARIO', 'MARTH')][0] == (zain[1], 'Zain')
-  assert [player for _, _, _, player in ai.opponents('MARIO', 'MARTH')] == ['Zain', None, None]
+  assert [player for _, _, _, player in ai.opponents('MARIO', 'MARTH')] == ['Zain', None, None, None]
   assert not {'Hungrybox', 'Mang0', 'Wizzrobe', 'M2K', 'OkayP', 'Plup', 'Medz'} & set(ai.PLAYERS)
 print('ok')

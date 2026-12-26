@@ -2,13 +2,15 @@
 
 Your own Melee, with a new menu inside the game: **play against strong AIs, train, and find out why you lose**.
 
-**This is a beta (0.7)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
+**This is a beta (0.8)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
 
 *[En español más abajo](#en-español)*
 
 - **AI Training**: 261 published AIs for 19 characters, from beginner to far above most people, with their level (ELO) and your wins and losses
   against each one. Each AI is downloaded the first time you choose it (20 to 200 MB).
-  A general AI also plays Bowser, Kirby, Mewtwo and Zelda, which have none of their own.
+  - **Like a player**: AIs that learned under the name of 23 known players, such as Zain, Cody, Jmook, aMSa or Trif.
+  - **Faynt** plays all 26 characters, including Bowser, Kirby, Mewtwo, Zelda, Pichu, Game and Watch and Roy, which have no other AI.
+    It reacts instantly, which no person can.
 - **Training**: 22 exercises that tell you what went wrong and by how many frames.
   - Technique: L-cancel, short hop, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
   - Defense: SDI, tech, escape grabs, out of shield.
@@ -57,9 +59,11 @@ game. Everyone builds their own with this program.
 
 - Tested on one PC: Windows 10, i7-12700KF, Slippi Dolphin 3.7.0, with a virtual controller. The AI runs on the processor and must answer 60 times a
   second. The menu tells you if your PC is too slow for it.
-- Phillip has no AI made for Bowser, Kirby, Mewtwo or Zelda. Its general one, `super-gm`, plays them, although it was barely trained with them.
-  Against its own Mario in a simulator, it won 15 of 50 games with Kirby, 10 with Zelda, 8 with Bowser and none with Mewtwo.
-- There is no AI for Pichu, Game and Watch or Roy. You can still play as them.
+- Faynt (`faynt-10m-d0`) answers on the next frame. The other AIs wait 18 to 24 frames, like a person. Use it for the characters that have no other
+  AI, or as a challenge, but do not take what beats it as what beats people. Nobody has published its ELO, so the menu shows none.
+- "Like Zain" means that the AI's author trained it with that player's games and name, and later against other AIs. We have not measured how much it
+  resembles the player, and none of them has anything to do with this program. Players who asked not to be in any AI, such as Hungrybox and Mang0,
+  are not here and will not be.
 - ELO is the rating published by the AI's author. It is not a Slippi rank.
 - The advice of the coach compares you with the rivals in the same replays, using simple thresholds. It is a hint, not a verdict, and neither it nor
   the exercises have been reviewed by strong players yet. Corrections are welcome. 1v1 only; games under 30 seconds are skipped.
@@ -97,11 +101,14 @@ The replay coach also works alone: `python coach.py [replays or folders] [--play
 
 Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
 
-**Esto es una beta (0.7)**: si algo falla, abre un issue y cuéntalo.
+**Esto es una beta (0.8)**: si algo falla, abre un issue y cuéntalo.
 
 - **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
   derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
-  Una IA general juega además con Bowser, Kirby, Mewtwo y Zelda, que no tienen una propia.
+  - **Como un jugador**: IAs que aprendieron con el nombre de 23 jugadores conocidos, como Zain, Cody, Jmook, aMSa o Trif. No hemos medido cuánto se
+    parecen a ellos, y ninguno tiene relación con este programa. Quien pidió no estar en ninguna IA, como Hungrybox o Mang0, no está ni estará.
+  - **Faynt** juega con los 26 personajes, también con Bowser, Kirby, Mewtwo, Zelda, Pichu, Game and Watch y Roy, que no tienen otra IA.
+    Reacciona al instante, algo que ninguna persona puede hacer; las demás esperan de 18 a 24 fotogramas.
 - **Training**: 22 ejercicios que te dicen en qué has fallado y por cuántos fotogramas.
   - Técnica: L-cancel, salto corto, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
   - Defensa: SDI, tech, salir de agarres, salir del escudo.
@@ -154,6 +161,8 @@ This program is a front door to other people's work:
 
 - **The AIs are phillip, by [vladfi1](https://github.com/vladfi1/slippi-ai)**, who trained and published them. We did not train them. His own
   launcher has more options, such as using your graphics card: get it from [his releases](https://github.com/vladfi1/slippi-ai/releases/latest).
+- **Faynt is by [Frisson Labs](https://huggingface.co/frisson-labs/Faynt-10M-Arena)** (MIT license). We only converted it to the format this program
+  uses, and checked on 2,100 frames of real games that it decides the same as the original.
 - The ISO reads Slippi's recording codes from your own Slippi installation; they are by [Project Slippi](https://github.com/project-slippi) and are
   not included. What we know about how Melee works inside comes from the [Melee decompilation](https://github.com/doldecomp/melee).
 - In-game training was UnclePunch's idea, and [Training Mode - Community Edition](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition)
