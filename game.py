@@ -252,6 +252,9 @@ class Game:
       raise
     except models.DownloadCancelled:
       return
+    except clips.Missing as e:  # it already says what to do, and only just fits
+      self.mail.say(str(e))
+      state = FAILED
     except Exception as e:  # shown in the menu
       logging.exception('Could not answer the menu.')
       self.mail.say(t('Failed: ', 'Ha fallado: ') + str(e))

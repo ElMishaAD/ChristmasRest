@@ -1,4 +1,5 @@
 """Records the mistakes of a replay with Slippi's playback Dolphin and explains each one next to the game."""
+import contextlib
 import json
 import os
 import pathlib
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import threading
 import time
+import winreg
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -28,13 +30,16 @@ HIDDEN = dict(creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
 class Missing(Exception):
-  """Something the player has to install or choose; the message says what."""
+  """Something the player has to install or choose; the message says what, in the 45 letters of the game's screen."""
 
 
 def find_ffmpeg():
   found = shutil.which('ffmpeg')
+  if not found:  # if you have just installed it, Windows knows where it is but this program's PATH is older
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as key:
+      found = shutil.which('ffmpeg', path=os.path.expandvars(winreg.QueryValueEx(key, 'Path')[0]))
   if not found:
-    raise Missing(t('ffmpeg is missing. In a terminal: winget install ffmpeg', 'Falta ffmpeg. En una terminal: winget install ffmpeg'))
+    raise Missing(t('Needs ffmpeg. Terminal: winget install ffmpeg', 'Falta ffmpeg. Terminal: winget install ffmpeg'))
   return found
 
 
@@ -43,7 +48,7 @@ def private_dolphin(data):
   original, copy = pathlib.Path(os.environ['APPDATA']) / 'Slippi Launcher/playback', pathlib.Path(data) / 'playback'
   exe = original / 'Slippi Dolphin.exe'
   if not exe.exists():
-    raise Missing(t('Open a replay once in the Slippi Launcher first', 'Abre antes un replay en el Slippi Launcher'))
+    raise Missing(t('First open a replay in the Slippi Launcher', 'Abre antes un replay en el Slippi Launcher'))
   if not (copy / exe.name).exists() or (copy / exe.name).stat().st_mtime != exe.stat().st_mtime:
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(original, copy, ignore=shutil.ignore_patterns('Dump', 'Cache', 'Logs', 'ScreenShots', 'StateSaves'))

@@ -114,4 +114,14 @@ with tempfile.TemporaryDirectory() as folder:
   g.progress['model'] = {}
   g.load('FOX', 'FOX', -1, 3)
   assert [b['path'] for b in built] == ['strong', 'faynt'] and all(b['opponent_port'] == 1 for b in built), built
+
+# What you have to install fits in the game's screen
+os.environ['APPDATA'], which, shutil.which = 'C:/nothing', shutil.which, lambda *a, **k: None
+for coach.spanish in (False, True):
+  for find in (clips.find_ffmpeg, lambda: clips.private_dolphin('')):
+    try:
+      raise AssertionError(find())
+    except clips.Missing as e:
+      assert len(game.plain(str(e))) < game.WIDTH, e
+shutil.which = which
 print('ok')
