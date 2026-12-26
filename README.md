@@ -19,7 +19,9 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
   - Against an AI: edgeguard, recover, first hit, landing.
 - **Replay coach**: reads your Slippi replays, or your games against the AI, and tells you what to practice first.
   - **Video of my mistakes**: choose one of your last games and it records the moments that cost you the most, stops at each one and explains what
-    happened, what to do, and what master players do from there. The video is saved in `Documents/ChristmasRest/clips` and stays on your PC.
+    happened, what to do, and what master players do from there. It opens with a chart of your chances of winning during the whole game. The video is
+    saved in `Documents/ChristmasRest/clips` and stays on your PC.
+  - **Your level**: whether what you choose to do looks more like a platinum, a diamond or a master, and where you look least like a master.
 - The menu changes with the date: Christmas, New Year, Valentine's, summer and Halloween.
 
 ## Use it
@@ -72,8 +74,11 @@ game. Everyone builds their own with this program.
 - The network behind those videos was trained by us with 30,491 ranked games. On games it had never seen, it told who would take the next stock 71% of
   the time (nobody can know for sure: percents and stocks alone give 69%), its percentages were right within 3 points, and what a master player did
   next was among its three options 91% of the time. But players of platinum and master rank get about the same number of mistakes per minute, because
-  they play against people like them: use it to see what cost you a stock, not to measure your level. The reasons come from fixed rules and can be
-  wrong.
+  they play against people like them: use the video to see what cost you a stock, not to measure your level. The reasons come from fixed rules and can
+  be wrong.
+- Your level comes from the same network, which knows what each rank tends to do next. Given one game of a platinum and one of a master it had never
+  seen, it told which was which 81% of the time; platinum and diamond are hard to tell apart (59%). It has no data below platinum, it does not look at
+  your technique, and it learned only from people playing against their own rank.
 - The program goes online only to get the list of AIs and the AIs you choose.
 
 ## Run or build from source
@@ -117,8 +122,9 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
   - Contra una IA: edgeguard, volver al escenario, primer golpe, aterrizar.
 - **Coach de replays**: lee tus replays de Slippi, o tus partidas contra la IA, y te dice qué practicar primero.
   - **Vídeo de mis fallos**: elige una de tus últimas partidas y graba los momentos que más te costaron, se para en cada uno y te explica qué pasó, qué
-    hacer y qué hacen desde ahí los jugadores máster. El vídeo se guarda en `Documentos/ChristmasRest/clips` y no sale de tu PC.
+    hacer y qué hacen desde ahí los jugadores máster. Empieza con una gráfica de tus opciones de ganar durante toda la partida. El vídeo se guarda en `Documentos/ChristmasRest/clips` y no sale de tu PC.
     Necesita [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) y haber abierto alguna vez un replay desde el Slippi Launcher.
+  - **Tu nivel**: si lo que decides hacer se parece más a un platino, un diamante o un máster, y dónde te pareces menos a un máster.
 - El menú cambia con la fecha: Navidad, Año Nuevo, San Valentín, verano y Halloween.
 
 Necesitas [Slippi](https://slippi.gg) y **tu propia** ISO de Melee NTSC 1.02 sin modificar. Aquí no hay ningún archivo del juego.
@@ -154,6 +160,10 @@ Solo se ha probado en un PC (Windows 10, i7-12700KF) y con un mando virtual. Win
 los ejercicios son una pista, no un veredicto, y todavía no los ha revisado ningún jugador fuerte. La red de los vídeos la hemos entrenado nosotros con 30.491
 partidas ranked. En partidas que nunca había visto acierta quién quita la siguiente vida el 71 % de las veces (solo con los porcentajes y las vidas ya se
 acierta el 69 %). Sirve para ver qué te costó una vida, no para medir tu nivel: a platinos y másters les encuentra casi los mismos fallos por minuto.
+
+Tu nivel sale de la misma red, que sabe qué suele hacer después cada rango. Con una partida de un platino y otra de un máster que nunca había visto,
+acierta cuál es cuál el 81 % de las veces; platino y diamante apenas los distingue (59 %). No tiene datos por debajo de platino, no mira tu técnica y solo
+aprendió de gente que jugaba contra su mismo rango.
 
 ## Credits
 
