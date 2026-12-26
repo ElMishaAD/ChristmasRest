@@ -13,7 +13,7 @@ CHARACTERS = {
     'LINK': 'Link', 'YLINK': 'Young Link', 'NESS': 'Ness', 'BOWSER': 'Bowser', 'KIRBY': 'Kirby', 'MEWTWO': 'Mewtwo',
     'ZELDA': 'Zelda', 'PICHU': 'Pichu', 'GAMEANDWATCH': 'Game and Watch', 'ROY': 'Roy'}
 
-# Nobody has published an AI for these. This one was not meant for them, but it learned from everyone's replays and can play them.
+# Phillip has no AI made for these. This one was not meant for them, but it learned from everyone's replays and can play them.
 # Pichu, Game and Watch and Roy are left out on purpose.
 UNTRAINED = ('BOWSER', 'KIRBY', 'MEWTWO', 'ZELDA')
 GENERALIST = 'super-gm'

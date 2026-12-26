@@ -266,7 +266,7 @@ class Game:
     self.mail.rows(rows)
     self.mail['total'] = len(found)
     if not found:
-      self.mail.say(t('Nobody has made an AI for this one yet', 'Nadie ha hecho una IA para este aun'))
+      self.mail.say(t('There is no AI for this one here yet', 'Aqui aun no hay IA para este'))
     elif self.slow:
       self.mail.say(t('The AI is too slow on this PC', 'La IA va demasiado lenta en este PC'))
       self.slow = None
@@ -278,7 +278,7 @@ class Game:
   def load(self, mine, theirs, item, port):
     found = self.found(mine, theirs)
     if not found:
-      raise RuntimeError(t('no AI plays this character', 'nadie ha hecho una IA para este'))
+      raise RuntimeError(t('no AI plays this character', 'no hay IA para este personaje'))
     if item >= 0:
       model = found[item][0]
     else:  # an exercise: the last one you chose, or the best you have, or the best there is

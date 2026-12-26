@@ -57,7 +57,7 @@ game. Everyone builds their own with this program.
 
 - Tested on one PC: Windows 10, i7-12700KF, Slippi Dolphin 3.7.0, with a virtual controller. The AI runs on the processor and must answer 60 times a
   second. The menu tells you if your PC is too slow for it.
-- Nobody has published AIs for Bowser, Kirby, Mewtwo or Zelda. The general AI `super-gm` plays them, although it was barely trained with them.
+- Phillip has no AI made for Bowser, Kirby, Mewtwo or Zelda. Its general one, `super-gm`, plays them, although it was barely trained with them.
   Against its own Mario in a simulator, it won 15 of 50 games with Kirby, 10 with Zelda, 8 with Bowser and none with Mewtwo.
 - There is no AI for Pichu, Game and Watch or Roy. You can still play as them.
 - ELO is the rating published by the AI's author. It is not a Slippi rank.
