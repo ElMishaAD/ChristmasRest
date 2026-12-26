@@ -303,7 +303,8 @@ class Game:
     flags['onnx']['providers'] = [onnx_policies.CPU]
     if player:
       flags['name'] = player
-    agent = eval_lib.build_agent(port=AI, opponent_port=port, console_delay=0, **flags)
+    # In the match you are always port 1, whichever port your controller is in
+    agent = eval_lib.build_agent(port=AI, opponent_port=HUMAN, console_delay=0, **flags)
     agent.start()
     old, self.next_agent = self.agent, (agent, key(model, player))
     if old is not None:
