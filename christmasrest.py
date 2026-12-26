@@ -13,9 +13,11 @@ if __name__ == '__main__' and '--watch' in sys.argv:  # before the big libraries
   helper.watch()
   sys.exit()
 
+import os
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '4')  # before numpy: it reserves 30 MB per thread in each of our three processes
+
 import contextlib
 import json
-import os
 import pathlib
 import queue
 import threading
