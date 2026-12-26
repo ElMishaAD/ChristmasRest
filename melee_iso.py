@@ -23,12 +23,15 @@ STAMP_AT = 0x3E0  # unused part of the disc header
 MAIL = struct.pack('>2I', 0x43524953, 0x4D41494C)  # marks `mail` in christmasrest.c
 
 
-def recording_codes(ini):
+def slippi_codes(ini):
   text = pathlib.Path(ini).read_text(encoding='utf-8', errors='replace')
-  block = re.search(r'^\$Required: Slippi Recording \[.*?(?=^[$\[]|\Z)', text, re.M | re.S)
-  if not block:
+  def lines(name):
+    block = re.search(rf'^\${name} \[.*?(?=^[$\[]|\Z)', text, re.M | re.S)
+    return [(int(a, 16), int(b, 16)) for a, b in re.findall(r'^([0-9A-F]{8}) ([0-9A-F]{8})', block[0], re.M)] if block else []
+  recording = lines('Required: Slippi Recording')
+  if not recording:
     raise RuntimeError('No Slippi recording codes in ' + str(ini))
-  return [(int(a, 16), int(b, 16)) for a, b in re.findall(r'^([0-9A-F]{8}) ([0-9A-F]{8})', block[0], re.M)]
+  return recording + lines('Recommended: Lagless FoD')  # Slippi has it on for everybody, but not in modified games
 
 
 def patch(dol, code, codes):
@@ -88,7 +91,7 @@ def patch(dol, code, codes):
 def build(melee_iso, dolphin_path, target):
   """`melee_iso` must be an unmodified NTSC 1.02 ISO. Does nothing if `target` is already up to date."""
   target = pathlib.Path(target)
-  codes = recording_codes(pathlib.Path(dolphin_path) / 'Sys/GameSettings/GALE01r2.ini')
+  codes = slippi_codes(pathlib.Path(dolphin_path) / 'Sys/GameSettings/GALE01r2.ini')
   with open(melee_iso, 'rb') as f:
     f.seek(DOL_AT)
     dol = patch(bytearray(f.read(DOL_SIZE)), CODE.read_bytes(), codes)
