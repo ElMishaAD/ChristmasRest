@@ -10,7 +10,7 @@ typedef struct { u32 held, last, pressed, repeat, release; int count; s8 x, y, c
 typedef struct { u8 flags[6], x6, x7, teams, x9, xA; s8 items, sd; u8 xD; u16 stage; u32 time; u8 pad[0x24];
                  void (*unpause)(int), (*pause)(int); int (*pauser)(void);
                  void (*match_start)(void), (*frame_start)(void), (*frame_end)(void), (*match_end)(u8); u8 pad2[0xC]; } Rules;
-typedef struct { s8 kind; u8 slot; s8 stocks; u8 color, port, pad[9], cpu_kind, cpu_level; u16 damage[4]; float ratios[3]; } Player;
+typedef struct { s8 kind; u8 slot; s8 stocks; u8 color, port, pad[7], flags, pad2, cpu_kind, cpu_level; u16 damage[4]; float ratios[3]; } Player;
 typedef struct { Rules rules; Player players[6]; } Match;
 _Static_assert(sizeof(Pad) == 0x44 && sizeof(Rules) == 0x60 && sizeof(Player) == 0x24 && sizeof(State) == 0x18, "layout");
 

@@ -173,7 +173,7 @@ This program is a front door to other people's work:
   launcher has more options, such as using your graphics card: get it from [his releases](https://github.com/vladfi1/slippi-ai/releases/latest).
 - **Faynt is by [Frisson Labs](https://huggingface.co/frisson-labs/Faynt-10M-Arena)** (MIT license). We only converted it to the format this program
   uses, and checked on 2,100 frames of real games that it decides the same as the original.
-- The ISO reads Slippi's recording codes from your own Slippi installation; they are by [Project Slippi](https://github.com/project-slippi) and are
+- The ISO reads Slippi's recording codes, and the ones that make Fountain of Dreams lighter, from your own Slippi installation; they are by [Project Slippi](https://github.com/project-slippi), Achilles, Myougi and Dan Salvato, and are
   not included. What we know about how Melee works inside comes from the [Melee decompilation](https://github.com/doldecomp/melee).
 - In-game training was UnclePunch's idea, and [Training Mode - Community Edition](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition)
   is the complete tool for that. None of their code is used here.

@@ -132,7 +132,7 @@ def wrap(report):
 class Game:
   def __init__(self, config):
     self.config, self.agent, self.next_agent, self.playing, self.score = config, None, None, None, None
-    self.index, self.reports, self.slow, self.games, self.saving = None, {}, None, [], threading.Lock()
+    self.index, self.reports, self.newest, self.slow, self.games, self.saving = None, {}, {}, None, [], threading.Lock()
     self.progress_file = pathlib.Path(config['data']) / 'progress.json'
     try:
       self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
@@ -321,10 +321,11 @@ class Game:
     against_ai, first = item >> 16, item & 0xFFFF
     if against_ai == 2:
       return self.list_games()
-    if first == 0 or against_ai not in self.reports:
+    folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
+    newest = max((f.stat().st_mtime for f in folder.rglob('*.slp')), default=0) if first == 0 else None
+    if against_ai not in self.reports or newest not in (None, self.newest.get(against_ai)):  # going back up does not read them again
       self.mail.say(t('Reading your last replays...', 'Leyendo tus ultimos replays...'))
       out = io.StringIO()
-      folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
       with contextlib.redirect_stdout(out):
         try:
           # Offline replays have no connect codes, but against the AI you are always port 1
@@ -334,6 +335,7 @@ class Game:
           print(e)
       report = out.getvalue().strip()
       self.reports[against_ai] = wrap(report.partition('\n')[2] or report)  # without "Reading..."
+      self.newest[against_ai] = newest
     lines = self.reports[against_ai]
     self.mail.rows(lines[first:first + LINES])
     self.mail['total'] = len(lines)
@@ -409,9 +411,18 @@ def few_threads(options=onnxruntime.SessionOptions):
   return options
 
 
+def load_state(path, load_model=True, read=onnx_policies.load_state_from_disk):
+  """phillip opens the whole AI twice, the first time only for its notes. They can be read from the file, and it loads in half the time."""
+  state = read(path, load_model=False)
+  if load_model:
+    state['onnx_model'] = pathlib.Path(path).read_bytes()
+  return state
+
+
 def serve(config, stop_event=None):
   onnxruntime.disable_telemetry_events()
   onnxruntime.SessionOptions = few_threads
+  onnx_policies.load_state_from_disk = load_state
   # Our own place for libmelee's copies of the player's Dolphin folder: one that could not be deleted at the end goes now
   copies = plain_folder(pathlib.Path(config['data']) / 'temp')
   for old in os.listdir(copies):

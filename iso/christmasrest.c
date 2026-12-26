@@ -343,6 +343,7 @@ static void match_enter(State *state) {
     match.rules.match_start = drill_start;
     match.rules.frame_start = drill_before;
     match.rules.frame_end = drill_after;
+    if (!ai) match.rules.flags[1] |= 0x30;  // no "Ready, GO", as in some of the game's events
   } else {
     match.rules.flags[0] |= 0x22;  // stock match with a timer
     match.rules.flags[2] |= 0x80;
@@ -355,6 +356,7 @@ static void match_enter(State *state) {
     match.players[i].slot = 0;  // both human: in the exercises we move the second controller
     match.players[i].stocks = 4;
     match.players[i].color = i && who[0] == who[1];
+    if (!ai) match.players[i].flags &= ~0x40;  // no entrance, like the game's own training
   }
   match.players[0].port = port + 1;
   match.players[1].port = dummy_port(ai) + 1;

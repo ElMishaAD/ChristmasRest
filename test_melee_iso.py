@@ -33,6 +33,21 @@ back = struct.unpack_from('>I', out, melee_iso.DOL_SIZE + start - melee_iso.BASE
 offset = (back & 0x3FFFFFC) - (0x4000000 if back & 0x2000000 else 0)
 assert start == melee_iso.BASE + 32 and start + 4 + offset == 0x80005608
 
+# The recording codes are needed; the ones that make Fountain lighter are used if this Slippi has them
+with tempfile.TemporaryDirectory() as folder:
+  ini = pathlib.Path(folder) / 'codes.ini'
+  recording, lagless = '$Required: Slippi Recording [A]\n*Note\n04000000 00000001 #A\n', '$Recommended: Lagless FoD [B]\n04000004 00000002\n'
+  ini.write_text('[Gecko_Enabled]\n$Recommended: Lagless FoD\n[Gecko]\n' + recording + '\n$Other [C]\n04000008 00000003\n' + lagless)
+  assert melee_iso.slippi_codes(ini) == [(0x04000000, 1), (0x04000004, 2)]
+  ini.write_text(recording)
+  assert melee_iso.slippi_codes(ini) == [(0x04000000, 1)]
+  ini.write_text(lagless)
+  try:
+    melee_iso.slippi_codes(ini)
+    raise AssertionError('accepted a Slippi without recording codes')
+  except RuntimeError:
+    pass
+
 # Our ISO goes next to the player's, but never over it or over another game with our name
 with tempfile.TemporaryDirectory() as folder:
   folder = pathlib.Path(folder)

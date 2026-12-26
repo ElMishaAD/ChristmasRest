@@ -3,17 +3,21 @@
 This window only asks for Slippi and the player's ISO. Then it builds the ChristmasRest ISO, opens it, and gets out of the way:
 game.py answers what the menu of the game asks for.
 """
+import multiprocessing
 import sys
 
+if __name__ == '__main__':
+  multiprocessing.freeze_support()  # in the .exe, the game's processes start here: they do not need this window
 if __name__ == '__main__' and '--watch' in sys.argv:  # before the big libraries, which the helper does not need
   import helper
   helper.watch()
   sys.exit()
 
+import os
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '4')  # before numpy: it reserves 30 MB per thread in each of our three processes
+
 import contextlib
 import json
-import multiprocessing
-import os
 import pathlib
 import queue
 import threading
@@ -273,5 +277,4 @@ def main():
 
 
 if __name__ == '__main__':
-  multiprocessing.freeze_support()
   main()
