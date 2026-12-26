@@ -1,9 +1,16 @@
 """Run with: python test_game.py"""
 import configparser
+import os
 import pathlib
 import re
+import shutil
 import tempfile
+import threading
+import types
 
+import ai
+import clips
+import coach
 import game
 import melee_iso
 
@@ -29,4 +36,56 @@ with tempfile.TemporaryDirectory() as folder:
   read = configparser.ConfigParser()
   read.read(settings)
   assert read['Core']['ISOPath0'] == 'C:/Álvaro Íñigo'
+
+menu = lambda: types.SimpleNamespace(menu_state=game.melee.Menu.CHARACTER_SELECT, frame=0)
+
+
+def fight(frame, **stocks):
+  players = {int(port[1:]): types.SimpleNamespace(stock=n) for port, n in stocks.items()}
+  return types.SimpleNamespace(menu_state=game.melee.Menu.IN_GAME, frame=frame, players=players)
+
+
+class Agent:
+  stopped, seen, set_controller = False, 0, lambda self, pad: None
+
+  def step(self, frame):
+    assert set(frame.players) == {1, 2}  # the real one fails too
+    self.seen += 1
+
+  def stop(self):
+    self.stopped = True
+
+
+def play(g, *frames):
+  """Game.run with these frames instead of Dolphin."""
+  left = iter(frames)
+  def next_gamestate():
+    for frame in left:
+      return frame() if callable(frame) else frame
+    raise game.Closed
+  pad = types.SimpleNamespace(release_all=lambda: None)
+  console = types.SimpleNamespace(_process=types.SimpleNamespace(pid=0))
+  game.dolphin_lib.Dolphin = lambda **options: types.SimpleNamespace(next_gamestate=next_gamestate, controllers={game.AI: pad}, console=console)
+  game.Mail, g.answer_all = lambda pid: g.mail, lambda: None
+  try:
+    g.run()
+  except game.Closed:
+    pass
+
+
+with tempfile.TemporaryDirectory() as folder:
+  g = game.Game(dict(data=folder, dolphin='', iso='', replays=''))
+  g.mail = {'ask': game.LOAD}
+  first = dict(p1=4, p2=4)
+  # The match you asked for counts; the Versus after it is not the AI's, and may have nobody in port 2
+  agent = Agent()
+  g.next_agent = agent, 'fox'
+  play(g, menu(), fight(-123, **first), fight(-122, p1=0, p2=2), menu(), fight(-123, p1=4, p3=4), fight(-122, p1=0, p3=1), menu(),
+       fight(-123, **first), fight(-122, p1=3, p2=0), menu())
+  assert g.progress['games'] == {'fox': [0, 1]} and agent.seen == 2 and agent.stopped
+  # You went back while it was loading, and then played a Versus
+  agent, g.mail['ask'] = Agent(), 0
+  g.next_agent = agent, 'fox'
+  play(g, fight(-123, **first), fight(-122, p1=0, p2=2), menu())
+  assert g.progress['games'] == {'fox': [0, 1]} and not agent.seen
 print('ok')

@@ -167,7 +167,10 @@ class Game:
         continue
       if frame.frame == dolphin_lib.INITIAL_FRAME:
         self.finish()
-        if self.next_agent is not None:
+        old, self.agent, self.playing = self.agent, None, None
+        if old is not None:  # it was for the match before; this one may be a Versus, without it
+          old.stop()
+        if self.next_agent is not None and self.mail['ask'] == LOAD:
           (self.agent, self.playing), self.next_agent = self.next_agent, None
           self.agent.set_controller(pad)
         self.steps = []
@@ -415,5 +418,5 @@ def serve(config, stop_event=None):
   game = Game(config)
   try:
     game.run()
-  except EnetDisconnected:
+  except (EnetDisconnected, Closed):
     game.close()
