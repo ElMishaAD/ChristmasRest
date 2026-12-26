@@ -132,7 +132,7 @@ def wrap(report):
 class Game:
   def __init__(self, config):
     self.config, self.agent, self.next_agent, self.playing, self.score = config, None, None, None, None
-    self.index, self.reports, self.slow, self.games = None, {}, None, []
+    self.index, self.reports, self.newest, self.slow, self.games = None, {}, {}, None, []
     self.progress_file = pathlib.Path(config['data']) / 'progress.json'
     try:
       self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
@@ -310,10 +310,11 @@ class Game:
     against_ai, first = item >> 16, item & 0xFFFF
     if against_ai == 2:
       return self.list_games()
-    if first == 0 or against_ai not in self.reports:
+    folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
+    newest = max((f.stat().st_mtime for f in folder.rglob('*.slp')), default=0) if first == 0 else None
+    if against_ai not in self.reports or newest not in (None, self.newest.get(against_ai)):  # going back up does not read them again
       self.mail.say(t('Reading your last replays...', 'Leyendo tus ultimos replays...'))
       out = io.StringIO()
-      folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
       with contextlib.redirect_stdout(out):
         try:
           # Offline replays have no connect codes, but against the AI you are always port 1
@@ -323,6 +324,7 @@ class Game:
           print(e)
       report = out.getvalue().strip()
       self.reports[against_ai] = wrap(report.partition('\n')[2] or report)  # without "Reading..."
+      self.newest[against_ai] = newest
     lines = self.reports[against_ai]
     self.mail.rows(lines[first:first + LINES])
     self.mail['total'] = len(lines)
