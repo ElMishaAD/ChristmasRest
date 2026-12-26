@@ -248,7 +248,7 @@ def make(path, player, iso, data, folder, most=6, say=lambda text: None, stop=la
     edit(ffmpeg, video, sound, m, replay.chance[m['a']:b], number, len(found), parts[-1])
   if not parts:
     return None, found
-  parts.insert(0, folder / f'{pathlib.Path(path).stem}-0.mp4')
+  parts.insert(0, folder / '0.mp4')
   slide(ffmpeg, overview(replay, found), 8, parts[0])
   whole, order = folder / f'{pathlib.Path(path).stem}.mp4', folder / 'order.txt'
   order.write_text(''.join(f"file '{p.name}'\n" for p in parts), encoding='utf-8')
