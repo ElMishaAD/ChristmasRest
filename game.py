@@ -391,8 +391,16 @@ def open_utf8(*args, encoding=None, **options):
   return open(*args, encoding='utf-8' if encoding in (None, 'locale') else encoding, errors='surrogateescape', **options)
 
 
+def few_threads(options=onnxruntime.SessionOptions):
+  """onnxruntime keeps every core busy waiting, and takes them from Dolphin: then the AI answers late and falls off the stage."""
+  options = options()
+  options.intra_op_num_threads = min(4, os.cpu_count() // 2 or 1)
+  return options
+
+
 def serve(config, stop_event=None):
   onnxruntime.disable_telemetry_events()
+  onnxruntime.SessionOptions = few_threads
   # Our own place for libmelee's copies of the player's Dolphin folder: one that could not be deleted at the end goes now
   copies = plain_folder(pathlib.Path(config['data']) / 'temp')
   for old in os.listdir(copies):
