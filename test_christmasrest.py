@@ -93,4 +93,13 @@ with tempfile.TemporaryDirectory() as folder:
   wait(root, lambda: len(shown) == 2)
   assert shown[1] == 'back' and 'last-game.log' in app.status.get() and app.buttons[-1].instate(['!disabled'])
   close(root)
+
+  # Windows does not let the game start: the window says so and can try again
+  def refused(**config):
+    raise OSError('refused')
+  cr.ai.start = refused
+  root, app, _ = window()
+  wait(root, lambda: app.buttons[-1].instate(['!disabled']))
+  assert app.status.get() == 'Something failed: refused' and not app.bar.winfo_manager()
+  close(root)
 print('ok')

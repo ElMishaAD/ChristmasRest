@@ -318,13 +318,17 @@ class App:
       self.events.put(lambda: self.enable(True))
 
     def start(ours):
-      self.saved['ours'] = str(ours)
-      self.save()
-      self.ask_helper()
-      self.save()
-      self.log = []
-      self.show('Opening the game...')
-      self.session = ai.start(dolphin=dolphin, iso=str(ours), melee=iso, replays=str(replays), data=str(DATA), spanish=coach.spanish)
+      try:
+        self.saved['ours'] = str(ours)
+        self.save()
+        self.ask_helper()
+        self.save()
+        self.log = []
+        self.show('Opening the game...')
+        self.session = ai.start(dolphin=dolphin, iso=str(ours), melee=iso, replays=str(replays), data=str(DATA), spanish=coach.spanish)
+      except Exception as e:  # raised here, it would stop poll() and leave the window stuck
+        self.show('Something failed: {}', e, error=True)
+        self.enable(True)
     threading.Thread(target=prepare, daemon=True).start()
 
   def ended(self):
