@@ -80,6 +80,15 @@ SPANISH = {
         'Castigos: haces un {:.0f}% por entrada, tus rivales un {:.0f}%. Sabes entrar; trabaja lo que viene tras el primer golpe.',
     'Neutral: you get {} openings, your rivals {}. You get hit most while: {}.':
         'Neutral: consigues {} entradas, tus rivales {}. Donde más te golpean: {}.',
+    'COMBOS': 'COMBOS', '{}: {} hits right after another, {:.0f}% true': '{}: {} golpes seguidos, {:.0f}% asegurados (true)',
+    'You could act before: {}': 'Pudiste hacer algo antes de: {}',
+    'For how long: half of the times, {:.0f} frames or more': 'Cuánto tiempo: la mitad de las veces, {:.0f} fotogramas o más',
+    'True ones where other DI left you {} units further or more: {}': 'Asegurados en los que otra DI te dejaba {} unidades más lejos o más: {}',
+    'It does not know if your rival would have followed you.': 'No sabe si tu rival te habría seguido.',
+    'Combos: you could act before {:.0f}% of the hits that came after another, your rivals {:.0f}%. Do not wait for the next one: jump or attack as soon as you can.':
+        'Combos: pudiste hacer algo antes del {:.0f}% de los golpes seguidos, tus rivales del {:.0f}%. No esperes al siguiente: salta o ataca en cuanto puedas.',
+    'right': 'la derecha', 'up and right': 'arriba y la derecha', 'up': 'arriba', 'up and left': 'arriba y la izquierda',
+    'left': 'la izquierda', 'down and left': 'abajo y la izquierda', 'down': 'abajo', 'down and right': 'abajo y la derecha',
     'Nothing stands out against these rivals.': 'Nada destaca frente a estos rivales.',
     'Too few games: this needs at least {} to give advice.': 'Pocas partidas: hacen falta al menos {} para dar consejos.',
     'Compared only with the rivals in these replays. Treat it as a hint, not a verdict.':
@@ -93,6 +102,10 @@ SPANISH = {
     'Press Enter to close': 'Pulsa Intro para cerrar',
 }
 MIN_GAMES = 5
+FAR = 10  # units: about as wide as Fox
+STAGES = {2: (63.35, 198, 202), 3: (87.75, 230, 180), 8: (56., 173, 168), 28: (77.27, 255, 250), 31: (68.4, 224, 200),
+          32: (85.57, 246, 188)}  # where the ledge is, and how far to a side or up you can go before you die
+OTHER = 80, 170, 160
 spanish = False
 
 
@@ -138,12 +151,65 @@ def nearest_press(shield, landing):
   return int(presses[np.abs(presses).argmin()]) if len(presses) else None
 
 
+def follow_ups(victim, attacker, stage):
+  """The hits that landed soon after another one, as (first, second, free, di) with the frames of both.
+
+  free: how many frames the victim could act in before the second; 0 is a true combo. di: for a true one, (units, x, y): how much
+  further from the attacker full DI would have left them, and where the stick had to point; None if unknown or it changed nothing.
+  """
+  state, stuck, between = victim.state, victim.stuck, lambda low, high: (victim.state >= low) & (victim.state <= high)
+  held = between(223, 232) | between(266, 304) | between(327, 338)
+  helpless = stuck | held | between(0, 13) | between(35, 37) | between(42, 43) | between(70, 74) | between(239, 243) | np.isin(state, (183, 185, 191, 193))
+  hits = (np.diff(victim.percent, prepend=victim.percent[0]) > 0) & ~held | between(223, 232) & ~np.roll(between(223, 232), 1)
+  hits, found = np.flatnonzero(hits).tolist(), []
+  for a, b in zip(hits, hits[1:]):
+    if held[a] or victim.stocks[a] != victim.stocks[b] or (attacker.state[a:b + 1] == attacker.state[a]).all():  # one move, many hits
+      continue
+    able = np.flatnonzero(~helpless[a + 1:b])
+    free = b - a - 1 - int(able[0]) if len(able) else 0
+    if free <= 45:
+      found.append((a, b, free, None if free else best_di(victim, attacker, a, b, *STAGES.get(stage, OTHER))))
+  return found
+
+
+def best_di(victim, attacker, a, b, ledge, side, top):
+  launch = a
+  while launch < b and victim.lag[launch]:
+    launch += 1
+  before, after = victim.push[a], victim.push[launch]  # the game applies DI as the hit freeze ends
+  if b - launch < 3 or not victim.lag[a] or not before.any() or not victim.air[launch:b].all():  # throws do not store the first one
+    return None
+  angle, speed = np.arctan2(before[1], before[0]), np.maximum(np.hypot(*after) - .051 * np.arange(1, b - launch), 0)
+  own = np.cumsum(victim.moved[launch + 1:b], 0)
+
+  def flight(angle):
+    return victim.at[launch] + own + np.cumsum(speed)[:, None] * [np.cos(angle), np.sin(angle)]
+  distance = lambda path: float(np.hypot(*(path[-1] - attacker.at[b - 1])))
+  best, gain, real = None, 0., flight(np.arctan2(after[1], after[0]))
+  if np.hypot(*(real[-1] - victim.at[b - 1])) > 2:  # they bounced off something: this is not how they flew
+    return None
+  for turn in (-1, 1):
+    path = flight(angle + turn * np.radians(18))
+    # shortcut: only the main floor counts, not the platforms, and the rival stays where they were; upgrade with the stage's lines
+    across, up = abs(path[:, 0]), path[:, 1]
+    if not ((up < 0) & (across < ledge) | (across > side) | (up > top)).any():
+      more = distance(path) - distance(real)
+      if more > gain:
+        best, gain = turn, more
+  return best and (gain, float(-best * np.sin(angle)), float(best * np.cos(angle)))
+
+
+def stick(x, y):
+  """The closest of the eight directions of the stick."""
+  return ['right', 'up and right', 'up', 'up and left', 'left', 'down and left', 'down', 'down and right'][round(np.arctan2(y, x) / (np.pi / 4)) % 8]
+
+
 class Side:
   """One player's data and everything counted from it."""
 
   def __init__(self, port, keep):
     pre, post = port.leader.pre, port.leader.post
-    if post.l_cancel is None or post.last_attack_landed is None or pre.buttons_physical is None:
+    if post.l_cancel is None or post.last_attack_landed is None or pre.buttons_physical is None or post.velocities is None:
       raise Skip('too old')
     column = lambda data: np.array(data)[keep]
     self.state, self.percent = column(post.state).astype(int), column(post.percent)
@@ -151,17 +217,24 @@ class Side:
     self.landed, self.character = column(post.last_attack_landed), int(post.character[0].as_py())
     self.shield = ((column(pre.buttons_physical).astype(int) & SHIELD_BUTTONS) > 0) | (
         np.maximum(column(pre.triggers_physical.l), column(pre.triggers_physical.r)) > .3)
+    flags, v, pair = post.state_flags, post.velocities, lambda x, y: np.stack([column(x), column(y)], 1).astype(float)
+    self.lag = (column(flags[1]).astype(int) & 0x20) > 0
+    self.stuck, self.air = self.lag | ((column(flags[3]).astype(int) & 2) > 0), column(post.airborne).astype(int) > 0
+    self.at, self.push, self.moved = pair(post.position.x, post.position.y), pair(v.knockback_x, v.knockback_y), pair(v.self_x_air, v.self_y)
 
-  def count(self, rival):
+  def hit_by(self, rival, i):
+    return 'grab' if 223 <= self.state[i] <= 232 else MOVES.get(int(rival.landed[i]), 'other')
+
+  def count(self, rival, stage=None):
     state = self.state
+    self.combos = [(self.hit_by(rival, a), self.hit_by(rival, b), free, di) for a, b, free, di in follow_ups(self, rival, stage)]
     self.taken = openings(state, self.percent, self.stocks)
     self.doing, self.opened_by, self.misses = Counter(), Counter(), Counter()
     self.techs, self.getups, self.ledge, self.cancels, self.deaths = Counter(), Counter(), Counter(), Counter(), []
 
     for start, _, _ in self.taken:
       self.doing[situation(state[start - 1], self.character)] += 1
-      grabbed = 223 <= state[start] <= 232
-      self.opened_by['grab' if grabbed else MOVES.get(int(rival.landed[start]), 'other')] += 1
+      self.opened_by[self.hit_by(rival, start)] += 1
 
     for i in np.flatnonzero(np.diff(self.stocks) < 0) + 1:
       dying = i
@@ -224,9 +297,9 @@ def analyze(game, code, port):
   k = mine[0]
   keep = final_frames(np.array(game.frames.id))
   me, rival = Side(game.frames.ports[k], keep), Side(game.frames.ports[1 - k], keep)
-  me.count(rival)
-  rival.count(me)
   import mistakes  # it imports this file
+  me.count(rival, game.start.stage)
+  rival.count(me, game.start.stage)
   me.style = lambda: mistakes.style(mistakes.table(game, k)[1], game.start.stage)
   quitter = game.end.lras_initiator if game.end else None
   a, b = (me.stocks[-1], -me.percent[-1]), (rival.stocks[-1], -rival.percent[-1])
@@ -256,6 +329,12 @@ def cancel_rate(sides):
   return sum(n for (_, hit), n in c.items() if hit), sum(c.values())
 
 
+def combos(sides):
+  """(hits taken right after another, the ones that were not true, the true ones where DI mattered)"""
+  taken = [c for s in sides for c in s.combos]
+  return len(taken), [c for c in taken if c[2]], [c for c in taken if c[3] and c[3][0] >= FAR]
+
+
 def advice(me, rivals):
   tips = []
   (mine, my_all), (theirs, their_all) = cancel_rate(me), cancel_rate(rivals)
@@ -282,6 +361,12 @@ def advice(me, rivals):
   if i_deal < .8 * they_deal:
     tips.append(t('Punishes: you deal {:.0f}% per opening, your rivals {:.0f}%. You get in; work on what comes '
                   'after the first hit.', i_deal, they_deal))
+  (mine, my_free, _), (theirs, their_free, _) = combos(me), combos(rivals)
+  if min(mine, theirs) >= 50:
+    a, b = 100 * len(my_free) / mine, 100 * len(their_free) / theirs
+    if a > b + 10:
+      tips.append(t('Combos: you could act before {:.0f}% of the hits that came after another, your rivals {:.0f}%. '
+                    'Do not wait for the next one: jump or attack as soon as you can.', a, b))
   if i_open < .8 * they_open:
     tips.append(t('Neutral: you get {} openings, your rivals {}. You get hit most while: {}.', i_open, they_open,
                   t(total(me, 'doing').most_common(1)[0][0])))
@@ -325,6 +410,17 @@ def report(games):
                    else t(line + 'no kills', t(who), n, damage)))
   print('  ' + t('They open you up with: {}', ranking(total(me, 'opened_by'))))
   print('  ' + t('What you were doing: {}', ranking(total(me, 'doing'))))
+
+  print('\n' + t('COMBOS'))
+  for who, victims in (('you', rivals), ('rivals', me)):
+    n, loose, _ = combos(victims)
+    print('  ' + (t('{}: {} hits right after another, {:.0f}% true', t(who), n, 100 - 100 * len(loose) / n) if n else f'{t(who)}: {t("none")}'))
+  _, loose, far = combos(me)
+  if loose:
+    print('  ' + t('You could act before: {}', ', '.join(f'{t(a)} → {t(b)} ({n})' for (a, b), n in Counter(c[:2] for c in loose).most_common(4))))
+    print('  ' + t('For how long: half of the times, {:.0f} frames or more', np.median([c[2] for c in loose])))
+  print('  ' + t('True ones where other DI left you {} units further or more: {}', FAR, len(far)))
+  print('  ' + t('It does not know if your rival would have followed you.'))
 
   deaths = [d for s in me for d in s.deaths]
   print('\n' + t('DEATHS'))

@@ -27,7 +27,8 @@ def side(**data):
   s = coach.Side.__new__(coach.Side)
   n = len(data['state'])
   s.__dict__.update(dict(percent=np.zeros(n), stocks=np.full(n, 4), cancel=np.zeros(n, int), landed=np.zeros(n, int),
-                         shield=np.zeros(n, bool), character=1), **data)
+                         shield=np.zeros(n, bool), character=1, stuck=np.zeros(n, bool), lag=np.zeros(n, bool), air=np.zeros(n, bool),
+                         at=np.zeros((n, 2)), push=np.zeros((n, 2)), moved=np.zeros((n, 2))), **data)
   return s
 
 
@@ -48,6 +49,40 @@ me = side(state=state, cancel=cancel, shield=shield)
 me.count(side(state=np.full(80, 14)))
 assert me.cancels == {('fair', False): 2}
 assert me.misses == {'only pressed as the aerial started': 1, 'too early': 1}, me.misses
+
+# Four hits: the second lands 3 frames after control is back, the third in the air with no way out, the fourth is the same move again
+n = 60
+stuck, lag, air = (np.zeros(n, bool) for _ in range(3))
+stuck[5:12] = stuck[15:50] = lag[15:20] = air[20:50] = True
+percent = np.select([np.arange(n) < k for k in (5, 15, 40, 45)], [0, 10, 20, 30], 40)
+state = np.where(stuck, 88, 14)
+at, push = np.zeros((n, 2)), np.zeros((n, 2))
+me = side(state=state, percent=percent, stuck=stuck, lag=lag, air=air, at=at, push=push)
+attacker = side(state=np.array([44] * 10 + [56] * 20 + [68] * 30), landed=np.full(n, 8))
+
+
+def hit(angle, start, rival, turned=0):
+  """The victim leaves from start at this angle (degrees) with no DI, or turned by it, and the rival waits at the end."""
+  way = np.array([[np.cos(np.radians(v)), np.sin(np.radians(v))] for v in (angle, angle + turned)])
+  push[15:20], push[20:] = 3 * way[0], 3 * way[1]
+  at[20:40] = start + np.array([3 * i - .051 * i * (i + 1) / 2 for i in range(20)])[:, None] * way[1]
+  attacker.at[39] = rival
+  return coach.follow_ups(me, attacker, 32)
+
+
+assert hit(90, (0, 30), (0, 0)) == [(5, 15, 3, None), (15, 40, 0, None)]  # from below, straight up is already the furthest
+_, (_, _, _, (far, x, y)) = hit(90, (0, 30), (0, 77))  # right where you are going
+assert 14 < far < 15 and abs(x) == 1 and abs(y) < 1e-9, (far, x, y)
+_, (_, _, _, (far, x, y)) = hit(90, (0, 30), (15, 75), turned=-18)  # DI to the right took you to them
+assert 28 < far < 30 and coach.stick(x, y) == 'left', (far, x, y)
+assert hit(90, (0, 30), (0, 77), turned=18)[1][3][1] > 0  # no more to the left: only the right is left
+assert coach.stick(*hit(0, (0, 5), (0, 0))[1][3][1:]) == 'up'  # DI down would go through the floor
+assert hit(90, (235, 30), (235, 77))[1][3][1] < 0 and hit(90, (0, 145), (0, 192))[1][3] is None  # further out, or higher, you would die
+at[39] += 5  # bounced off something on the way
+assert coach.follow_ups(me, attacker, 32)[1][3] is None
+me.count(attacker)
+assert me.combos[0][:3] == ('utilt', 'utilt', 3) and [len(c) if c else c for c in coach.combos([me])[1:]] == [1, []] and coach.combos([me])[0] == 2
+assert [coach.stick(*v) for v in ((1, 0), (0, 1), (-1, 0), (0, -1), (-1, -1))] == ['right', 'up', 'left', 'down', 'down and left']
 
 fields = lambda text: [(name, spec) for _, name, spec, _ in string.Formatter().parse(text) if name is not None]
 for english, spanish in coach.SPANISH.items():

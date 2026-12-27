@@ -22,6 +22,8 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
     happened, what to do, and what master players do from there. It opens with a chart of your chances of winning during the whole game. The video is
     saved in `Documents/ChristmasRest/clips` and stays on your PC.
   - **Your level**: whether what you choose to do looks more like a platinum, a diamond or a master, and where you look least like a master.
+  - **Combos**: which of the hits you took were guaranteed and which ones you had time to avoid, and where to hold the stick (DI) to end up further away.
+    It does not know if your rival would have followed you, and it does not measure the DI of throws.
   - **Your ELO**: worked out from your matches against the AIs, with its margin. You also see it in the list of AIs, to choose a rival of your level.
 - The menu changes with the date: Christmas, New Year, Valentine's, summer and Halloween.
 
@@ -127,6 +129,8 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
     hacer y qué hacen desde ahí los jugadores máster. Empieza con una gráfica de tus opciones de ganar durante toda la partida. El vídeo se guarda en `Documentos/ChristmasRest/clips` y no sale de tu PC.
     Necesita [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) y haber abierto alguna vez un replay desde el Slippi Launcher.
   - **Tu nivel**: si lo que decides hacer se parece más a un platino, un diamante o un máster, y dónde te pareces menos a un máster.
+  - **Combos**: qué golpes de los que te dieron eran asegurados y cuáles te dio tiempo a evitar, y hacia dónde mover el stick (DI) para acabar más lejos.
+    No sabe si tu rival te habría seguido, y no mide la DI de los lanzamientos.
   - **Tu ELO**: sale de tus partidas contra las IAs, con su margen. También lo ves en la lista de IAs, para elegir un rival de tu nivel.
 - El menú cambia con la fecha: Navidad, Año Nuevo, San Valentín, verano y Halloween.
 

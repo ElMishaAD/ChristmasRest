@@ -12,7 +12,7 @@ import numpy as np
 import coach
 
 NET = pathlib.Path(__file__).with_name('mistakes.npz')
-STAGES = {2: 63.35, 3: 87.75, 8: 56., 28: 77.27, 31: 68.4, 32: 85.57}  # where the ledge is; the network knows them in this order
+STAGES = {stage: ledge for stage, (ledge, _, _) in coach.STAGES.items()}  # where the ledge is; the network knows them in this order
 OPTIONS = ['wait', 'move', 'jump', 'aerial', 'ground attack', 'special', 'shield', 'grab', 'roll', 'spotdodge', 'airdodge', 'got hit']
 CHAR, STATE, X, Y, PERCENT, JUMPS, AIR = 0, 1, 2, 3, 4, 8, 9
 PLATINUM, MASTER = 0, 5  # ranks the network can be asked to think of
@@ -302,10 +302,26 @@ def ending(r, s, death):
   return t(f' You died at {percent}% ({side})', f' Moriste con {percent}% ({side})') + (t(f' after {hits} hits.', f' tras {hits} golpes.') if hits > 1 else '.')
 
 
+def escape(r, hits):
+  """The last of the hits (of coach.follow_ups) that you could have avoided, in a sentence, or nothing."""
+  for a, b, free, di in reversed(hits):
+    move = r.me.hit_by(r.rival, b)
+    move, percent = t('hit', 'golpe') if move == 'other' else name(move), r.percent(b)
+    if free >= 5:  # less is hard to use
+      return t(f' The {move} at {percent}% was not guaranteed: you had {free} frames to act.',
+               f' El {move} del {percent}% no era seguro: tuviste {free} fotogramas para actuar.')
+    if di and di[0] >= coach.FAR:
+      where = coach.t(coach.stick(*di[1:]))
+      return t(f' On the hit before the {move} at {percent}%, DI {where} left you {di[0]:.0f} units further from where they were.',
+               f' En el golpe anterior al {move} del {percent}%, con DI hacia {where} quedabas {di[0]:.0f} unidades más lejos de donde estaba.')
+  return ''
+
+
 def find(r, least=.08):
   """The mistakes of a Replay, the most expensive first. s: the frame where it shows; d: a moment before, when you could still choose."""
   chance, me, rival, n, found = r.chance, r.me, r.rival, len(r.x), []
   deaths = list(np.flatnonzero(np.diff(me.stocks) < 0) + 1)
+  follow_ups = coach.follow_ups(me, rival, r.stage)
   matters = dict(zip(*(np.load(NET)[k].tolist() for k in ('kinds', 'weights'))))
 
   def add(s, d, end, before, after, killed, why):
@@ -321,7 +337,7 @@ def find(r, least=.08):
       d -= 1
     d = max(d - 6, 0)
     before, after = float(np.median(chance[max(0, d - 6):d + 7])), 0. if killed else float(chance[end])
-    why = explain(r, s)
+    why, avoid = explain(r, s), escape(r, [h for h in follow_ups if s <= h[0] and h[1] <= end])
     if killed:
       gone = np.flatnonzero(chance[s:end] < before / 2)
       half = s + int(gone[0]) if len(gone) else end - 1
@@ -329,7 +345,9 @@ def find(r, least=.08):
       if r.off_stage(half) and half - s > 40 and half - left > 15 and chance[s:left].min() > .7 * before:
         why, s, d = comeback(r, left, end), left, left  # the hit was cheap; the way back was not
       else:
-        why = (*why[:2], why[2] + ending(r, s, end), why[3])
+        why = (*why[:2], why[2] + ending(r, s, end) + avoid, why[3])
+    else:
+      why = (*why[:2], why[2] + avoid, why[3])
     add(s, d, end, before, after, killed, why)
 
   for i in deaths:  # nobody had hit you

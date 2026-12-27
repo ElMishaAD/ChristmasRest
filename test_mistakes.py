@@ -39,7 +39,8 @@ assert beaten == sorted(beaten, reverse=True) and len(far) <= 2
 
 def side(state, percent, stocks, **more):
   s = coach.Side.__new__(coach.Side)
-  s.__dict__.update(dict(state=state, percent=percent, stocks=stocks, cancel=np.zeros(n, int), landed=np.full(n, 14), character=1), **more)
+  s.__dict__.update(dict(state=state, percent=percent, stocks=stocks, cancel=np.zeros(n, int), landed=np.full(n, 14), character=1, stuck=np.zeros(n, bool), lag=np.zeros(n, bool), air=np.zeros(n, bool),
+                         at=np.zeros((n, 2)), push=np.zeros((n, 2)), moved=np.zeros((n, 2))), **more)
   return s
 
 
