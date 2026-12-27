@@ -2,7 +2,7 @@
 
 Your own Melee, with a new menu inside the game: **play against strong AIs, train, and find out why you lose**.
 
-**This is a beta (0.8)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
+**This is a beta (0.8.2)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
 
 *[En español más abajo](#en-español)*
 
@@ -108,7 +108,7 @@ The replay coach also works alone: `python coach.py [replays or folders] [--play
 
 Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
 
-**Esto es una beta (0.8)**: si algo falla, abre un issue y cuéntalo.
+**Esto es una beta (0.8.2)**: si algo falla, abre un issue y cuéntalo.
 
 - **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
   derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
