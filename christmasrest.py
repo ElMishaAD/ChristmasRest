@@ -76,7 +76,8 @@ def build_iso(iso, dolphin):
     return melee_iso.build(iso, dolphin, inside)
   with contextlib.suppress(OSError):
     melee_iso.name_in_slippi(dolphin)
-    inside.unlink(missing_ok=True)  # beta 0.5 kept it there
+    if inside.parent != beside.parent:  # beta 0.5 kept it there
+      inside.unlink(missing_ok=True)
   return ours
 
 

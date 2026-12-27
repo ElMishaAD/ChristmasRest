@@ -59,6 +59,9 @@ with tempfile.TemporaryDirectory() as folder:
   assert 'Title = ChristmasRest\n' in (folder / 'dolphin' / melee_iso.NAME_FILE).read_text()
   ours.write_bytes(bytes(32) + melee_iso.TITLE)
   assert christmasrest.build_iso(melee, folder / 'dolphin') == ours
+  christmasrest.DATA = folder  # the player's ISO can be there too
+  assert christmasrest.build_iso(melee, folder / 'dolphin') == ours and ours.exists()
+  christmasrest.DATA = folder / 'data'
   ours.write_bytes(bytes(64))
   assert christmasrest.build_iso(melee, folder / 'dolphin') == christmasrest.build_iso(ours, folder / 'dolphin') == folder / 'data/ChristmasRest.iso'
 assert b'20XX' in melee_iso.TITLE  # what keeps the online codes out
