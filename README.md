@@ -22,6 +22,7 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
     happened, what to do, and what master players do from there. It opens with a chart of your chances of winning during the whole game. The video is
     saved in `Documents/ChristmasRest/clips` and stays on your PC.
   - **Your level**: whether what you choose to do looks more like a platinum, a diamond or a master, and where you look least like a master.
+  - **Your ELO**: worked out from your matches against the AIs, with its margin. You also see it in the list of AIs, to choose a rival of your level.
 - The menu changes with the date: Christmas, New Year, Valentine's, summer and Halloween.
 
 ## Use it
@@ -126,6 +127,7 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
     hacer y qué hacen desde ahí los jugadores máster. Empieza con una gráfica de tus opciones de ganar durante toda la partida. El vídeo se guarda en `Documentos/ChristmasRest/clips` y no sale de tu PC.
     Necesita [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) y haber abierto alguna vez un replay desde el Slippi Launcher.
   - **Tu nivel**: si lo que decides hacer se parece más a un platino, un diamante o un máster, y dónde te pareces menos a un máster.
+  - **Tu ELO**: sale de tus partidas contra las IAs, con su margen. También lo ves en la lista de IAs, para elegir un rival de tu nivel.
 - El menú cambia con la fecha: Navidad, Año Nuevo, San Valentín, verano y Halloween.
 
 Necesitas [Slippi](https://slippi.gg) y **tu propia** ISO de Melee NTSC 1.02 sin modificar. Aquí no hay ningún archivo del juego.
