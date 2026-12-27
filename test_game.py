@@ -79,15 +79,29 @@ with tempfile.TemporaryDirectory() as folder:
   first = dict(p1=4, p2=4)
   # The match you asked for counts; the Versus after it is not the AI's, and may have nobody in port 2
   agent = Agent()
-  g.next_agent = agent, 'fox'
+  g.next_agent = agent, ('fox', 1500)
   play(g, menu(), fight(-123, **first), fight(-122, p1=0, p2=2), menu(), fight(-123, p1=4, p3=4), fight(-122, p1=0, p3=1), menu(),
        fight(-123, **first), fight(-122, p1=3, p2=0), menu())
   assert g.progress['games'] == {'fox': [0, 1]} and agent.seen == 2 and agent.stopped
   # You went back while it was loading, and then played a Versus
+  assert g.progress['elo'] == [[1500, 0]]
   agent, g.mail['ask'] = Agent(), 0
-  g.next_agent = agent, 'fox'
+  g.next_agent = agent, ('fox', 1500)
   play(g, fight(-123, **first), fight(-122, p1=0, p2=2), menu())
   assert g.progress['games'] == {'fox': [0, 1]} and not agent.seen
+
+  # Your ELO: only the last games against AIs that have one
+  g.mail['ask'], g.progress['elo'] = game.LOAD, [[1000, 0]] * game.RECENT
+  for rating in (2000, None):
+    g.next_agent = Agent(), ('sheik', rating)
+    play(g, fight(-123, **first), fight(-122, p1=1, p2=0), menu())
+  assert g.progress['elo'] == [[1000, 0]] * (game.RECENT - 1) + [[2000, 1]] and g.progress['games']['sheik'] == [2, 0]
+  for coach.spanish in (False, True):
+    for results in ([[470, 0]], [[3375, 1]], [[1500, 1], [1500, 0]], [[3375, 1], [3375, 0]] * 25):
+      line = game.t(f'Your ELO: {game.my_elo(results)}. +: knows yours', f'Tu ELO: {game.my_elo(results)}. +: vs el tuyo')
+      assert len(line) < game.WIDTH and game.my_elo(results) in ' '.join(game.wrap(game.elo_report(results))), line
+    assert 'ELO' in game.elo_report([])
+  coach.spanish = False
 
   # Three threads save the progress, and a full disk does not end the game
   failed = []
@@ -110,6 +124,9 @@ with tempfile.TemporaryDirectory() as folder:
   game.eval_lib.build_agent = lambda **k: built.append(k) or types.SimpleNamespace(start=lambda: None, stop=lambda: None)
   g.mail, g.asked = types.SimpleNamespace(say=lambda text: None), 1
   g.load('FOX', 'FOX', -1, 3)
+  assert g.next_agent[1] == ('strong', None)  # an exercise does not count for your ELO
+  g.load('FOX', 'FOX', 2, 3)
+  assert g.next_agent[1] == ('best', 3000) and built.pop()
   have -= {'weak', 'strong'}
   g.progress['model'] = {}
   g.load('FOX', 'FOX', -1, 3)

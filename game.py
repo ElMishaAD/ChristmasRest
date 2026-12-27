@@ -37,6 +37,7 @@ LINES, WIDTH, DRILLS = 12, 46, 40  # like christmasrest.c
 MODELS, LOAD, COACH, CLIPS = 1, 2, 3, 4
 DONE, WORKING, FAILED = 0, 1, 2
 HUMAN, AI = 1, 2  # ports
+RECENT = 50  # games for your ELO: you improve, so the old ones stop counting
 
 
 class Closed(Exception):
@@ -121,6 +122,27 @@ def key(model, player):
   return f'{model.sha256}:{player}' if player else model.sha256
 
 
+def my_elo(results):
+  elo, low, high = ai.elo(results)
+  if low == ai.SCALE[0]:
+    return t(f'under {high}', f'menos de {high}')
+  if high == ai.SCALE[-1]:
+    return t(f'over {low}', f'mas de {low}')
+  return f'{elo} ({low}-{high})'
+
+
+def elo_report(results):
+  title, note = t('YOUR ELO', 'TU ELO'), t('It is the scale of the ELO of the AIs, not a Slippi rank.', 'Es la escala del ELO de las IAs, no un rango de Slippi.')
+  if not results:
+    return f"{title}\n  {t('Finish a match against an AI with ELO and it appears here.', 'Termina una partida contra una IA con ELO y saldra aqui.')}\n\n"
+  won = sum(won for _, won in results)
+  advice = (t('You need a win: choose an AI with less ELO.', 'Te falta ganar alguna: elige una IA con menos ELO.') if not won else
+            t('You need a loss: choose an AI with more ELO.', 'Te falta perder alguna: elige una IA con mas ELO.') if won == len(results) else
+            t('The closer the AI is to your ELO, the more each match tells.', 'Cuanto mas cerca de tu ELO este la IA, mas afina cada partida.'))
+  return (f"{title}\n  {my_elo(results)}\n  " + t(f'Your last {len(results)} matches against AIs with ELO: {won}-{len(results) - won}.',
+          f'Tus ultimas {len(results)} partidas contra IAs con ELO: {won}-{len(results) - won}.') + f'\n  {advice}\n  {note}\n\n')
+
+
 def wrap(report):
   lines = []
   for line in plain(report).splitlines():
@@ -138,7 +160,7 @@ class Game:
       self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
     except (OSError, ValueError):
       self.progress = {}
-    self.progress = {'best': [], 'characters': [], 'games': {}, 'model': {}} | self.progress
+    self.progress = {'best': [], 'characters': [], 'games': {}, 'model': {}, 'elo': []} | self.progress
 
   def save(self):
     unfinished = self.progress_file.with_suffix('.part')
@@ -190,11 +212,14 @@ class Game:
     score, self.score = self.score, None
     if not score or not self.playing:
       return
-    if len(self.steps) > 600 and sum(self.steps[1:]) / len(self.steps) > 0.012:
-      self.slow = True
+    slow = len(self.steps) > 600 and sum(self.steps[1:]) / len(self.steps) > 0.012
+    self.slow = self.slow or slow
     if len(score) == 2 and (score[0] == 0) != (score[1] == 0):
-      games = self.progress['games'].setdefault(self.playing, [0, 0])
+      played, rating = self.playing
+      games = self.progress['games'].setdefault(played, [0, 0])
       games[score[0] == 0] += 1
+      if rating and not slow:  # an AI that is late plays worse than its rating
+        self.progress['elo'] = [*self.progress['elo'], [rating, int(score[1] == 0)]][-RECENT:]
       self.save()
 
   # The questions of the menu
@@ -282,14 +307,17 @@ class Game:
     if self.slow:
       self.mail.say(t('The AI is too slow on this PC', 'La IA va demasiado lenta en este PC'))
       self.slow = None
+    elif self.progress['elo']:
+      self.mail.say(t(f'Your ELO: {my_elo(self.progress["elo"])}. +: knows yours', f'Tu ELO: {my_elo(self.progress["elo"])}. +: vs el tuyo'))
     else:
       self.mail.say(t(f'{len(found)} AIs. +: knows yours. d0: reacts instantly', f'{len(found)} IAs. +: vs el tuyo. d0: reaccion al acto'))
 
   def load(self, mine, theirs, item, port):
     found = self.found(mine, theirs)
     if item >= 0:
-      model, _, _, player = found[item]
+      model, rating, _, player = found[item]
     else:  # an exercise: the last one you chose, or the best you have, or the best there is
+      rating = None  # it does not count for your ELO
       ready = [x for x in found if models.downloaded_path(x[0])]
       model, _, _, player = next((x for x in ready if key(x[0], x[3]) == self.progress['model'].get(theirs)),
                                  ([x for x in ready if x[1]] or ready or [x for x in found if x[1]] or found)[-1])
@@ -309,7 +337,7 @@ class Game:
     # In the match you are always port 1, whichever port your controller is in
     agent = eval_lib.build_agent(port=AI, opponent_port=HUMAN, console_delay=0, **flags)
     agent.start()
-    old, self.next_agent = self.agent, (agent, key(model, player))
+    old, self.next_agent = self.agent, (agent, (key(model, player), rating))
     if old is not None:
       self.agent = None
       old.stop()
@@ -334,7 +362,8 @@ class Game:
         except SystemExit as e:
           print(e)
       report = out.getvalue().strip()
-      self.reports[against_ai] = wrap(report.partition('\n')[2] or report)  # without "Reading..."
+      elo = elo_report(self.progress['elo']) if against_ai else ''
+      self.reports[against_ai] = wrap(elo + (report.partition('\n')[2] or report))  # without "Reading..."
       self.newest[against_ai] = newest
     lines = self.reports[against_ai]
     self.mail.rows(lines[first:first + LINES])

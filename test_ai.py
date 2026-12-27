@@ -1,5 +1,6 @@
 """Run with: python test_ai.py"""
 import pathlib
+import random
 import tempfile
 
 import ai
@@ -55,4 +56,16 @@ with tempfile.TemporaryDirectory() as folder:
   assert [(m.name, player) for m, _, _, player in ai.opponents('MARIO', 'MARTH')][0] == (zain[1], 'Zain')
   assert [player for _, _, _, player in ai.opponents('MARIO', 'MARTH')] == ['Zain', None, None, None]
   assert not {'Hungrybox', 'Mang0', 'Wizzrobe', 'M2K', 'OkayP', 'Plup', 'Medz'} & set(ai.PLAYERS)
+
+# ELO: 1-1 is the rating of the AI, 3-1 is 191 more, and without a win (or a loss) there is only one end
+assert ai.elo([[1500, 1], [1500, 0]])[0] == 1500 and ai.elo([[1500, 1]] * 3 + [[1500, 0]])[0] == 1690
+assert ai.elo([[1500, 0]] * 5)[1] == ai.SCALE[0] and ai.elo([[1500, 1]] * 5)[2] == ai.SCALE[-1]
+# Pretend players of known ELO against AIs around them: the range has to hold it about 95% of the time
+chance, inside = random.Random(1), 0
+for _ in range(200):
+  mine = chance.randint(800, 2800)
+  results = [[theirs, int(chance.random() < 1 / (1 + 10 ** ((theirs - mine) / 400)))] for theirs in (mine + chance.randint(-400, 400) for _ in range(30))]
+  _, low, high = ai.elo(results)
+  inside += low - 10 <= mine <= high + 10
+assert .92 <= inside / 200 <= .99, inside
 print('ok')

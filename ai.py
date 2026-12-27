@@ -1,5 +1,6 @@
 """Local games against phillip, vladfi1's AI (https://github.com/vladfi1/slippi-ai)."""
 import json
+import math
 import os
 import pathlib
 import subprocess
@@ -23,6 +24,9 @@ FAYNT = models.ModelInfo(
 # player: the models whose author trained them to play like that player too. It comes from the models' own metadata.
 # Hungrybox, Mang0, Wizzrobe, M2K and others asked not to be in any AI: never add them.
 PLAYERS = json.loads(pathlib.Path(__file__).with_name('players.json').read_text(encoding='utf-8'))
+
+
+SCALE = range(0, 5001, 10)  # the published AIs go from 470 to 3400
 
 
 def without_account(run):
@@ -65,6 +69,17 @@ def opponents(mine, theirs, refresh=True):
     if able:
       styles.append(max(able, key=lambda x: (x[2], x[1] or 0))[:3] + (player,))
   return styles + found
+
+
+def elo(results):
+  """(ELO, lowest, highest) that explain these [rating of the AI, 1 if you won it or 0], with 95% confidence. Without a win there is no
+  lowest, and without a loss no highest: then that end is the one of SCALE."""
+  def likelihood(mine):
+    return -sum(math.log1p(10 ** ((theirs - mine if won else mine - theirs) / 400)) for theirs, won in results)
+  scores = {mine: likelihood(mine) for mine in SCALE}
+  best = max(scores, key=scores.get)
+  possible = [mine for mine in SCALE if scores[mine] > scores[best] - 1.92]
+  return best, possible[0], possible[-1]
 
 
 def dolphin_running():

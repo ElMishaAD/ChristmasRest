@@ -66,7 +66,8 @@ game. Everyone builds their own with this program.
 - "Like Zain" means that the AI's author trained it with that player's games and name, and later against other AIs. We have not measured how much it
   resembles the player, and none of them has anything to do with this program. Players who asked not to be in any AI, such as Hungrybox and Mang0,
   are not here and will not be.
-- ELO is the rating published by the AI's author. It is not a Slippi rank.
+- ELO is the rating published by the AI's author. It is not a Slippi rank. Yours is worked out from your last 50 finished matches against AIs that
+  have one, on that same scale: it says nothing about how you would do against people. With few matches the range is wide, and that is real.
 - The advice of the coach compares you with the rivals in the same replays, using simple thresholds. It is a hint, not a verdict, and neither it nor
   the exercises have been reviewed by strong players yet. Corrections are welcome. 1v1 only; games under 30 seconds are skipped.
 - The videos of your mistakes need [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`) and the replay player of the Slippi Launcher: open any
