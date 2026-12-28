@@ -41,7 +41,7 @@ typedef struct {
   u8 percents[4];            // instead of options
 } Drill;
 enum { ANY, JAB = 2, DASH = 6, FTILT, UTILT, DTILT, FSMASH, USMASH, DSMASH, NAIR, FAIR, BAIR, UAIR, DAIR, NEUTRAL_B, SIDE_B, UP_B, DOWN_B,
-       FTHROW = 53, BTHROW, UTHROW, DTHROW, CARGO_UP = 59, GRAB = 255 };  // the game's own numbers, except the last one
+       FTHROW = 53, BTHROW, UTHROW, DTHROW, CARGO_UP = 59, PUMMEL = 52, GRAB = 255 };  // the game's own numbers, except the last one
 static const Drill DRILLS[83];
 
 struct { u32 magic; int tries, good, streak, best, result, frames; } score = {0x53434F52};
@@ -419,7 +419,7 @@ static void oos_after(void) {  // n0: out of shield stun for this many frames
 
 static void combo_reset(void) {
   static const int PERCENTS[] = {0, 30, 60, 90};
-  face_off(20, PERCENTS[option]);
+  face_off(20, n[1] = PERCENTS[option]);
 }
 static void combo_before(void) {  // n5, n6: where it holds the stick after each hit
   if (IN_HITSTUN(foe) || IN_HITLAG(foe)) hold(0, n[5] - 1, n[6] - 1);
@@ -638,7 +638,7 @@ static void chain_reset(void) {
   const Drill *d = &DRILLS[drill];
   plStale_ResetStaleMoveTableForPlayer(0);  // the damage must not depend on how many times you tried
   face_off(20, d->percents[option]);
-  n[0] = !d->first;
+  n[0] = !d->first, n[1] = d->percents[option];
 }
 static void chain_after(void) {  // n0: the first one landed, n1: percent, n2: percent before the second, n3: frames free, n4, n7: their attacks
   const Drill *d = &DRILLS[drill];
@@ -656,7 +656,7 @@ static void chain_after(void) {  // n0: the first one landed, n1: percent, n2: p
     } else if (move == d->first) {
       n[0] = 1, n[4] = ATTACK(me);
       SAY(GOLD, "%s", T("Now the second one", "Ahora el segundo"));
-    } else if (!n[0]) SAY(GOLD, "%s", T("That was another move", "Ese era otro golpe")), restart_in = 60;
+    } else if (!n[0] && !grabbed && move != PUMMEL) SAY(GOLD, "%s", T("That was another move", "Ese era otro golpe")), restart_in = 60;
     n[3] = 0;
   }
   n[1] = percent;
