@@ -1,4 +1,6 @@
 """Run with: python test_ai.py"""
+import io
+import json
 import pathlib
 import random
 import tempfile
@@ -58,6 +60,23 @@ with tempfile.TemporaryDirectory() as folder:
   assert [(m.name, player) for m, _, _, player in ai.opponents('MARIO', 'MARTH')][0] == (zain[1], 'Zain')
   assert [player for _, _, _, player in ai.opponents('MARIO', 'MARTH')] == ['Zain', *ai.ORDERS, None, None, *[None] * len(ai.FRISSON)]
   assert not {'Hungrybox', 'Mang0', 'Wizzrobe', 'M2K', 'OkayP', 'Plup', 'Medz'} & set(ai.PLAYERS)
+
+# A newer release, betas included; never a draft, a strange tag or an error
+def releases(*tags):
+  ai.urllib.request.urlopen = lambda *a, **k: io.BytesIO(json.dumps([dict(tag_name=tag, draft=tag.endswith('draft')) for tag in tags]).encode())
+  return ai.newer()
+
+
+major, minor, patch = map(int, ai.VERSION.split('.'))
+assert releases('v0.1.0-beta', f'v{ai.VERSION}-beta', f'v{major}.{minor}.{patch + 1}-draft', 'v99.0.0/../x') is None and releases() is None
+assert releases(f'v{major}.{minor}.{patch + 1}-beta', f'v{major}.{minor + 10}.0-beta', 'v0.2.0') == f'v{major}.{minor + 10}.0-beta'
+for answer in (b'<html>', b'{"message": "rate limit"}'):
+  ai.urllib.request.urlopen = lambda *a, **k: io.BytesIO(answer)
+  assert ai.newer() is None
+def offline(*a, **k):
+  raise OSError
+ai.urllib.request.urlopen = offline
+assert ai.newer() is None
 
 # ELO: 1-1 is the rating of the AI, 3-1 is 191 more, and without a win (or a loss) there is only one end
 assert ai.elo([[1500, 1], [1500, 0]])[0] == 1500 and ai.elo([[1500, 1]] * 3 + [[1500, 0]])[0] == 1690

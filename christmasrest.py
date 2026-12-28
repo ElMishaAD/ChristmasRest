@@ -22,6 +22,7 @@ import pathlib
 import queue
 import threading
 import tkinter as tk
+import webbrowser
 from tkinter import filedialog, font, messagebox, ttk
 
 import ai
@@ -56,6 +57,7 @@ SPANISH = {
         '¿Quieres que las IAs funcionen también cuando abras ChristmasRest desde la lista de juegos de Slippi?\n\n'
         'Un pequeño ayudante arrancará con Windows y esperará en segundo plano. Cuando abras ChristmasRest ahí, cerrará esa ventana y '
         'volverá a abrir el juego con este programa conectado. Con otros juegos no hace nada.\n\nPuedes cambiarlo después en esta ventana.',
+    'Download the new version: {}': 'Descargar la versión nueva: {}',
     'Ready.': 'Listo.', 'Something failed: {}': 'Algo ha fallado: {}',
 }
 
@@ -109,6 +111,7 @@ class App:
     self.build()
     root.protocol('WM_DELETE_WINDOW', self.close)
     root.after(100, self.poll)
+    threading.Thread(target=self.look_for_update, daemon=True).start()
     if self.saved.get('good_iso'):  # not the first time
       self.play()
 
@@ -148,7 +151,7 @@ class App:
     style.configure('TProgressbar', background=green, troughcolor=off, bordercolor=off, lightcolor=green, darkcolor=green, sliderlength=px(96))
 
     tk.Label(root, text='ChristmasRest', font=('Segoe UI', 20, 'bold'), fg=white, bg=red, bd=0, anchor='w', padx=px(24), pady=px(8)).pack(fill='x')
-    page = ttk.Frame(root, padding=(px(24), px(8), px(24), px(24)))
+    page = self.page = ttk.Frame(root, padding=(px(24), px(8), px(24), px(24)))
     page.pack(fill='both')
     for column, width in enumerate((320, 128, 128)):
       page.columnconfigure(column, minsize=px(width))
@@ -184,6 +187,15 @@ class App:
         ('AIs: phillip, by vladfi1, and Faynt, by Frisson Labs (MIT license).', 'Muted.TLabel')), 10):
       ttk.Label(page, text=t(text), style=kind, wraplength=px(576)).grid(row=row, column=0, columnspan=3, sticky='w', pady=(px(4), 0))
     self.look()
+
+  def look_for_update(self):
+    tag = ai.newer()
+    if tag:
+      self.events.put(lambda: self.offer(tag))
+
+  def offer(self, tag):
+    ttk.Button(self.page, text=t('Download the new version: {}', tag), command=lambda: webbrowser.open(f'https://github.com/{ai.REPO}/releases/tag/{tag}')
+               ).grid(row=14, column=0, columnspan=3, sticky='ew', pady=(16, 0))
 
   def look(self, *_):
     """Says of each file if it is there, and asks for the first one that is not good."""

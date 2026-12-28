@@ -1,5 +1,6 @@
 """Run with: python test_game.py"""
 import configparser
+import itertools
 import os
 import pathlib
 import re
@@ -19,8 +20,30 @@ source = (melee_iso.CODE.parent / 'christmasrest.c').read_text()
 body = source[:source.index('} mail =')].rpartition('struct {')[2]
 names = re.findall(r'\w+', re.sub(r'//.*|\b(u32|int)\b|magic\[2\]', '', body[:body.index('char line')]))
 assert names == list(game.Mail.FIELDS), names
-for name, value in (('LINES', game.LINES), ('WIDTH', game.WIDTH), ('DRILLS_MAX', game.DRILLS)):
+for name, value in (('LINES', game.LINES), ('WIDTH', game.WIDTH), ('DRILLS_MAX', game.DRILLS), ('OWN', game.OWN), ('PLAN', game.PLAN), ('VIDEO', 2)):
   assert re.search(rf'\b{name} = {value}\b', source), name
+
+# The practice plan sends you to the exercises it means
+drills = (melee_iso.CODE.parent / 'drills.c').read_text()
+drills = re.findall(r'^  \{(?:BOTH\(|\{)"([^"]+)"', drills[drills.index('static const Drill DRILLS[] = {'):], re.M)
+assert {kind: drills[n] for kind, n in game.EXERCISES.items() if n != game.OWN} == {
+    'l-cancel': 'L-cancel', 'tech': 'Tech', 'recovery': 'AI: recover', 'neutral': 'AI: first hit', 'combos': 'AI: landing'}
+weeks = {'2026-12-14': dict(cancels=5, landings=50, techs=1, falls=5, damage=300., openings=20, helpless=2, deaths=20),
+         '2026-12-21': dict(cancels=30, landings=60, techs=9, falls=30, damage=500., openings=25, helpless=3, deaths=30)}
+for coach.spanish in (False, True):
+  tips = [(kind, '', short) for kind in game.EXERCISES for short in [coach.t('Fell helpless: {} of {} stocks', 100, 200)]]
+  for some in ([], tips[:1], tips + tips, *itertools.permutations(tips)):
+    rows = game.practice_plan(some, weeks)
+    assert rows[0][0] is not None and len(rows) <= game.LINES and all(len(game.plain(text)) < game.WIDTH for _, text in rows), rows
+    assert [e for e, _ in rows].count(game.OWN) == 1
+  assert game.practice_plan(tips[:1], weeks)[2][1].strip() == coach.t('Since {}: from {:.0f} to {:.0f}', '14/12', 10, 50)
+  report = game.wrap(game.progress_report(weeks, {'2026-12-21': 1240}))
+  assert '  14/12 ----- 10' in report and f"  21/12 {'-' * 26} 1240" in report and all(len(line) < game.WIDTH for line in report), report
+  assert sum(line.startswith('  14/12') for line in report) == 3  # too few falls that week to say anything
+  assert len(game.wrap(game.progress_report({}, {}))) == 2
+coach.spanish = False
+values = [(coach.week(1.8e9 + 7 * 86400 * n), n) for n in range(12)]
+assert game.chart('X', values).count('/') == game.WEEKS and values[0][0] == '2027-01-11'
 
 # Every line of the coach fits in the game's screen
 report = game.wrap('Título\n  1. ' + 'palabra ' * 40)
@@ -102,6 +125,13 @@ with tempfile.TemporaryDirectory() as folder:
       assert len(line) < game.WIDTH and game.my_elo(results) in ' '.join(game.wrap(game.elo_report(results))), line
     assert 'ELO' in game.elo_report([])
   coach.spanish = False
+
+  # The ELO of the week, once there is a win and a loss
+  g.progress['elo'], g.progress['elo_weeks'] = [], {}
+  for stocks, weeks in ((dict(p1=1, p2=0), []), (dict(p1=0, p2=1), [1500])):
+    g.next_agent = Agent(), ('fox', 1500)
+    play(g, fight(-123, **first), fight(-122, **stocks), menu())
+    assert list(g.progress['elo_weeks'].values()) == weeks, g.progress['elo_weeks']
 
   # Three threads save the progress, and a full disk does not end the game
   failed = []

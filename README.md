@@ -2,7 +2,7 @@
 
 Your own Melee, with a new menu inside the game: **play against strong AIs, train, and find out why you lose**.
 
-**This is a beta (0.8.3)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
+**This is a beta (0.9.0)**: it has only been tested on one PC and with a virtual controller. If something fails, please open an issue.
 
 *[En español más abajo](#en-español)*
 
@@ -27,6 +27,8 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
   - **Your level**: whether what you choose to do looks more like a platinum, a diamond or a master, and where you look least like a master.
   - **Combos**: which of the hits you took were guaranteed and which ones you had time to avoid, and where to hold the stick (DI) to end up further away.
     It does not know if your rival would have followed you, and it does not measure the DI of throws.
+  - **My progress**: a chart for each week of your L-cancels, techs, damage per opening, stocks lost helpless and your ELO against the AI.
+  - **Practice plan**: takes what you do worst in your own games and sends you to the exercise for it, with the streak to reach.
   - **Your ELO**: worked out from your matches against the AIs, with its margin. You also see it in the list of AIs, to choose a rival of your level.
 - The menu changes with the date: Christmas, New Year, Valentine's, summer and Halloween.
 
@@ -86,7 +88,10 @@ game. Everyone builds their own with this program.
 - Your level comes from the same network, which knows what each rank tends to do next. Given one game of a platinum and one of a master it had never
   seen, it told which was which 81% of the time; platinum and diamond are hard to tell apart (59%). It has no data below platinum, it does not look at
   your technique, and it learned only from people playing against their own rank.
-- The program goes online only to get the list of AIs and the AIs you choose.
+- Your progress comes from your last 200 replays against people and your last 200 against the AI, with all your characters together. Weeks with few
+  games are left out. The ELO of each week is kept only from version 0.9 on.
+- The program goes online only to get the list of AIs, the AIs you choose, and to ask GitHub if there is a newer version. It never downloads that
+  version by itself: it shows you a button.
 
 ## Run or build from source
 
@@ -113,7 +118,7 @@ The replay coach also works alone: `python coach.py [replays or folders] [--play
 
 Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuertes, entrena y descubre por qué pierdes**.
 
-**Esto es una beta (0.8.3)**: si algo falla, abre un issue y cuéntalo.
+**Esto es una beta (0.9.0)**: si algo falla, abre un issue y cuéntalo.
 
 - **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
   derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
@@ -137,6 +142,9 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
   - **Tu nivel**: si lo que decides hacer se parece más a un platino, un diamante o un máster, y dónde te pareces menos a un máster.
   - **Combos**: qué golpes de los que te dieron eran asegurados y cuáles te dio tiempo a evitar, y hacia dónde mover el stick (DI) para acabar más lejos.
     No sabe si tu rival te habría seguido, y no mide la DI de los lanzamientos.
+  - **Mi progreso**: una gráfica por semanas de tus L-cancels, tus techs, tu daño por entrada, las vidas que pierdes indefenso y tu ELO contra la IA.
+    Sale de tus últimos 200 replays contra gente y los últimos 200 contra la IA, con todos tus personajes juntos. El ELO solo se guarda desde la 0.9.
+  - **Plan de práctica**: coge lo que peor haces en tus partidas y te lleva al ejercicio que lo trabaja, con la racha que tienes que alcanzar.
   - **Tu ELO**: sale de tus partidas contra las IAs, con su margen. También lo ves en la lista de IAs, para elegir un rival de tu nivel.
 - El menú cambia con la fecha: Navidad, Año Nuevo, San Valentín, verano y Halloween.
 
@@ -168,6 +176,8 @@ que ves en la lista.
 
 La ISO de ChristmasRest hace que Slippi Dolphin use su perfil sin conexión, que no carga los códigos online. No la compartas: contiene el juego.
 Cada persona crea la suya con este programa.
+
+El programa solo se conecta para ver la lista de IAs, bajar las que elijas y preguntar a GitHub si hay una versión nueva. No la baja solo: te enseña un botón.
 
 Solo se ha probado en un PC (Windows 10, i7-12700KF) y con un mando virtual. Windows puede avisarte porque el programa no está firmado. Los consejos y
 los ejercicios son una pista, no un veredicto, y todavía no los ha revisado ningún jugador fuerte. La red de los vídeos la hemos entrenado nosotros con 30.491

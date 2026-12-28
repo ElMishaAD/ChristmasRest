@@ -2,7 +2,7 @@
 #include "melee.h"
 
 // The program on the PC and the game talk through this. The program finds it by its first two words.
-enum { LINES = 12, WIDTH = 46, DRILLS_MAX = 100 };
+enum { LINES = 12, WIDTH = 46, DRILLS_MAX = 100, OWN = 200 };
 volatile struct {
   u32 magic[2];
   int spanish, character, rival;          // the program writes these into the ISO before it opens it
@@ -10,8 +10,10 @@ volatile struct {
   int ask, mine, theirs, item, port;      // what the game wants; ask_id goes up last
   u32 ask_id, answer_id;                  // answered when both are the same
   int state, total;
+  int update;                             // there is a newer version of the program
   char line[WIDTH], rows[LINES][WIDTH];
   int best[DRILLS_MAX];                   // best streak of each exercise; the program keeps it between days
+  int plan[LINES];                        // the exercise in each row of the practice plan, or -1; OWN is the worst of the character's
 } mail = {{0x43524953, 0x4D41494C}};
 enum { ASK_NOTHING, ASK_MODELS, ASK_LOAD, ASK_COACH, ASK_CLIPS };
 enum { DONE, WORKING, FAILED };
@@ -107,8 +109,11 @@ enum { MAIN, MODELS, TRAINING, COACH };
 enum { START_NOTHING, START_AI, START_DRILL, START_VERSUS, START_MELEE };
 static int page, cursor, top, choice, leaving, loading, was_open;
 static int spot[4];  // where the cursor was in each page
-static int pick;     // the game to see again
-static const char *const SOURCES[][2] = {{"Slippi", "Slippi"}, {"against the AI", "contra la IA"}, {"video of my mistakes", "video de mis fallos"}};
+static int pick;     // the game to see again, or the exercise of the plan
+static int source;   // what the coach shows
+static const char *const SOURCES[][2] = {{"Slippi", "Slippi"}, {"against the AI", "contra la IA"}, {"video of my mistakes", "video de mis fallos"},
+                                          {"my progress", "mi progreso"}, {"practice plan", "plan de practica"}};
+enum { VIDEO = 2, PLAN = 4 };
 static int models;   // how many the program has for these characters
 
 static u32 pressed(void) {
@@ -143,6 +148,26 @@ static int nth(int row) {
   return 0;
 }
 
+static int planned(int row) {
+  if (mail.plan[row] < OWN) return mail.plan[row];
+  int worst = 0;
+  for (int i = 0; i < COUNT(DRILLS); i++)
+    if (DRILLS[i].who == mail.mine + 1 && (!DRILLS[worst].who || mail.best[i] < mail.best[worst])) worst = i;
+  return worst;
+}
+static void draw_plan(void) {
+  for (int i = 0; i < LINES && i < mail.total; i++) {
+    if (mail.plan[i] < 0) {
+      PRINT(WHITE, 1, 4 + i, "%s", (char *)mail.rows[i]);
+      continue;
+    }
+    int at = planned(i), goal = 5;
+    while (goal <= mail.best[at]) goal *= 2;
+    PRINT(i == pick ? GOLD : GREEN, 1, 4 + i, "%c %-24s", i == pick ? '>' : ' ', DRILLS[at].name[!!mail.spanish]);
+    PRINT(i == pick ? GOLD : GREEN, 28, 4 + i, T("streak %d/%d", "racha %d/%d"), mail.best[at], goal);
+  }
+}
+
 static void draw_menu(void) {
   if (!text) return;
   DevText_Erase(text);
@@ -165,6 +190,7 @@ static void draw_menu(void) {
       {"Everything else in the game", "Todo lo demas del juego"}};
     PRINT(GOLD, 2, 13, THEMES[theme].hello[!!mail.spanish], year);
     PRINT(GREEN, 2, 15, "%s", HELP[cursor][!!mail.spanish]);
+    if (mail.update) PRINT(GOLD, 2, 19, "%s", T("New version! See the ChristmasRest window", "Version nueva: mira la ventana del programa"));
     if (!was_open && (cursor == 0 || cursor == 2)) PRINT(RED, 2, 17, "%s", T("Needs the ChristmasRest program open", "Necesita el programa ChristmasRest abierto"));
   } else if (page == MODELS) {
     row(2, cursor == 0, T("You", "Tu"), CHARACTERS[character].name, 1);
@@ -199,15 +225,18 @@ static void draw_menu(void) {
       else PRINT(GREY, 2, 19, "%s", back);
     }
   } else {
-    row(2, cursor == 0, T("Games", "Partidas"), SOURCES[mail.item >> 16][!!mail.spanish], 1);
+    row(2, cursor == 0, T("Games", "Partidas"), SOURCES[source][!!mail.spanish], 1);
     if (!was_open) PRINT(RED, 2, 4, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
-    else if (mail.item >> 16 == 2) {
+    else if (source == PLAN) {
+      if (loading || (answered() && (mail.ask == ASK_LOAD || mail.state == DONE))) draw_plan();
+    } else if (source == VIDEO) {
       if (mail.ask == ASK_CLIPS || (answered() && mail.state == DONE))
         for (int i = 0; i < LINES && i < mail.total; i++) PRINT(i == pick ? GOLD : WHITE, 1, 4 + i, "%c %s", i == pick ? '>' : ' ', (char *)mail.rows[i]);
     } else if (answered() && mail.state == DONE)
       for (int i = 0; i < LINES; i++) PRINT(mail.rows[i][0] == ' ' ? WHITE : GOLD, 1, 4 + i, "%s", (char *)mail.rows[i]);
     PRINT(line_color(), 2, 18, "%s", (char *)mail.line);
-    if (mail.item >> 16 == 2) PRINT(GREY, 2, 19, "%s   %s", T("A: make the video", "A: hacer el video"), back);
+    if (source == VIDEO) PRINT(GREY, 2, 19, "%s   %s", T("A: make the video", "A: hacer el video"), back);
+    else if (source == PLAN) PRINT(GREY, 2, 19, "%s   %s", T("A: practice it", "A: practicarlo"), back);
     else PRINT(GREY, 2, 19, T("Up/down: read    %s", "Arriba/abajo: leer    %s"), back);
   }
 }
@@ -229,7 +258,7 @@ static void open_page(int next) {
   mail.line[0] = 0;
   if (page == MODELS) cursor = cursor > 2 ? 3 : cursor, ask(ASK_MODELS, 0);
   if (page == TRAINING && cursor > 13) top = cursor - 13;
-  if (page == COACH) cursor = pick = 0, ask(ASK_COACH, 0);
+  if (page == COACH) cursor = pick = source = 0, ask(ASK_COACH, 0);
 }
 
 static void menu_enter(void *unused) {
@@ -238,7 +267,7 @@ static void menu_enter(void *unused) {
   find_theme();
   panel(56, 60, 48, 20);
   if (page == MODELS) ask(ASK_MODELS, top);
-  if (page == COACH) ask(ASK_COACH, 0);
+  if (page == COACH) ask(ASK_COACH, source << 16);
   draw_menu();
 }
 
@@ -246,6 +275,12 @@ static void leave(int with) {
   choice = with;
   lbAudioAx_80024030(1);
   leaving = 1;
+}
+
+static void start_drill(int which, int open) {
+  drill = which;
+  if (!DRILLS[drill].ai) leave(START_DRILL);
+  else if (open) lbAudioAx_80024030(1), ask(ASK_LOAD, -1), loading = START_DRILL;
 }
 
 static void menu_frame(void) {
@@ -260,7 +295,7 @@ static void menu_frame(void) {
   if (++clock % 6 == 0 && page == MAIN && THEMES[theme].flakes[0]) changed = 1;
   if (open && !was_open) {
     was_open = 1;
-    if (page == MODELS || page == COACH) ask(page == MODELS ? ASK_MODELS : ASK_COACH, 0);
+    if (page == MODELS || page == COACH) ask(page == MODELS ? ASK_MODELS : ASK_COACH, page == COACH ? source << 16 : 0);
   }
   was_open = open;
   char sum = 0;  // the program changed its message
@@ -272,7 +307,7 @@ static void menu_frame(void) {
   int move = !!(p & (DOWN | STICK_DOWN)) - !!(p & (UP | STICK_UP));
   int side = !!(p & (RIGHT | STICK_RIGHT)) - !!(p & (LEFT | STICK_LEFT));
   if (loading) {
-    if (p & BTN_B) loading = 0, mail.ask = ASK_NOTHING, ask(ASK_MODELS, top), lbAudioAx_80024030(0);
+    if (p & BTN_B) loading = 0, mail.ask = ASK_NOTHING, ask(page == COACH ? ASK_COACH : ASK_MODELS, page == COACH ? source << 16 : top), lbAudioAx_80024030(0);
     else if (!open) loading = 0;
     else if (answered() && mail.state == DONE) leave(loading), loading = 0;
     else if (answered() && mail.state == FAILED) loading = 0;
@@ -288,12 +323,22 @@ static void menu_frame(void) {
     return;
   }
   if (page == COACH) {
-    int source = mail.item >> 16, first = mail.item & 0xFFFF;
-    if (source == 2 && !side) {
+    int first = mail.item & 0xFFFF;
+    if (source == PLAN && !side) {
+      int ready = answered() && (mail.ask == ASK_LOAD || mail.state == DONE) && mail.total > 0;
+      if (move && ready)
+        do pick = (pick + move + mail.total) % mail.total;
+        while (mail.plan[pick] < 0);
+      if (p & BTN_A && ready) {
+        if (mail.plan[pick] < 0) pick = 0;  // the first row always has one
+        character = mail.character = mail.mine;
+        start_drill(planned(pick), open), changed = 1;
+      }
+    } else if (source == VIDEO && !side) {
       int games = answered() && (mail.ask == ASK_CLIPS || mail.state == DONE) ? mail.total : 0;
       if (move && games) pick = (pick + move + games) % games;
       if (p & BTN_A && games && open) lbAudioAx_80024030(1), ask(ASK_CLIPS, 2 << 16 | pick), changed = 1;
-    } else if (side) pick = 0, ask(ASK_COACH, (source + side + COUNT(SOURCES)) % COUNT(SOURCES) << 16);
+    } else if (side) pick = 0, source = (source + side + COUNT(SOURCES)) % COUNT(SOURCES), ask(ASK_COACH, source << 16);
     else if (move && answered() && mail.state == DONE) {
       int next = first + move * (LINES - 2);
       if (next < 0) next = 0;
@@ -323,9 +368,7 @@ static void menu_frame(void) {
     } else if (cursor > 2 && page == MODELS) {
       if (open && answered() && mail.state == DONE) lbAudioAx_80024030(1), ask(ASK_LOAD, cursor - 3), loading = START_AI;
     } else if (cursor > 2) {
-      drill = nth(cursor - 3);
-      if (!DRILLS[drill].ai) leave(START_DRILL);
-      else if (open) lbAudioAx_80024030(1), ask(ASK_LOAD, -1), loading = START_DRILL;
+      start_drill(nth(cursor - 3), open);
     }
     changed = 1;
   } else if (move || side) lbAudioAx_80024030(2);

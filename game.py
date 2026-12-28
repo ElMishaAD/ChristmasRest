@@ -37,6 +37,10 @@ LINES, WIDTH, DRILLS = 12, 46, 100  # like christmasrest.c
 MODELS, LOAD, COACH, CLIPS = 1, 2, 3, 4
 DONE, WORKING, FAILED = 0, 1, 2
 HUMAN, AI = 1, 2  # ports
+PROGRESS, PLAN = 3, 4  # pages of the coach, after the reports of Slippi and of the AI and the videos
+OWN = 200  # like christmasrest.c: the exercise of your character with the shortest streak
+EXERCISES = {'l-cancel': 0, 'tech': 9, 'recovery': 19, 'neutral': 20, 'combos': 21, 'punishes': OWN}  # their place in DRILLS, in drills.c
+WEEKS = 8  # in each chart
 RECENT = 50  # games for your ELO: you improve, so the old ones stop counting
 
 
@@ -51,10 +55,11 @@ class _Region(ctypes.Structure):
 
 class Mail:
   FIELDS = {name: 8 + 4 * i for i, name in enumerate((
-      'spanish', 'character', 'rival', 'beat', 'ask', 'mine', 'theirs', 'item', 'port', 'ask_id', 'answer_id', 'state', 'total'))}
+      'spanish', 'character', 'rival', 'beat', 'ask', 'mine', 'theirs', 'item', 'port', 'ask_id', 'answer_id', 'state', 'total', 'update'))}
   LINE = 8 + 4 * len(FIELDS)
   ROWS = LINE + WIDTH
   BEST = (ROWS + LINES * WIDTH + 3) // 4 * 4
+  PLAN = BEST + 4 * DRILLS
 
   def __init__(self, pid):
     k = self.kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -107,6 +112,10 @@ class Mail:
       return list(struct.unpack(f'>{DRILLS}i', self.read(self.BEST, 4 * DRILLS)))
     self.write(self.BEST, struct.pack(f'>{DRILLS}i', *values))
 
+  def plan(self, exercises):
+    """Which exercise goes in each row; None for a row of text."""
+    self.write(self.PLAN, struct.pack(f'>{LINES}i', *(-1 if e is None else e for e in [*exercises, *[None] * LINES][:LINES])))
+
 
 def plain(text):
   """The game's font only has letters, numbers and $()+,-./:<>_~"""
@@ -149,6 +158,37 @@ def elo_report(results):
           f'Tus ultimas {len(results)} partidas contra IAs con ELO: {won}-{len(results) - won}.') + f'\n  {advice}\n  {note}\n\n')
 
 
+def chart(title, values):
+  """[(monday, value)] as bars that start at zero."""
+  highest = max(value for _, value in values) or 1
+  return f'{title}\n' + ''.join(f"  {coach.short_day(monday)} {'-' * round(26 * value / highest)} {value:.0f}\n" for monday, value in values[-WEEKS:]) + '\n'
+
+
+def progress_report(weeks, elo):
+  charts = [chart(t('YOUR ELO AGAINST THE AI', 'TU ELO CONTRA LA IA'), sorted(elo.items()))] if elo else []
+  for kind, (title, *_) in coach.METRICS.items():
+    values = coach.by_week(weeks, kind)
+    if values:
+      charts.append(chart(coach.t(title), values))
+  if not charts:
+    return t('Play a few more games and your weeks will appear here.', 'Juega unas cuantas partidas mas y aqui saldran tus semanas.')
+  return (t('Each line is a week, from its Monday. Weeks with few games are left out.', 'Cada linea es una semana, desde su lunes. Las de pocas partidas no salen.')
+          + '\n\n' + ''.join(charts))
+
+
+def practice_plan(tips, weeks):
+  """[(exercise or None, text)]: up to four exercises, each with the reason, and how it has changed if it is known."""
+  chosen, rows = {}, []
+  for kind, _, short in tips:
+    chosen.setdefault(EXERCISES[kind], (short, coach.trend(weeks, kind)))
+  for extra in [e for e in chosen if e != OWN][3:]:  # with these and the one of your character, the screen is full
+    del chosen[extra]
+  chosen.setdefault(OWN, (t('The one of your character you do worst', 'El de tu personaje que peor llevas'), ''))
+  for exercise, reasons in chosen.items():
+    rows += [(exercise, ''), *((None, f'   {reason}') for reason in reasons if reason)]
+  return rows
+
+
 def wrap(report):
   lines = []
   for line in plain(report).splitlines():
@@ -161,12 +201,13 @@ class Game:
   def __init__(self, config):
     self.config, self.agent, self.next_agent, self.playing, self.score = config, None, None, None, None
     self.index, self.reports, self.newest, self.slow, self.games, self.saving = None, {}, {}, None, [], threading.Lock()
+    self.facts = {}  # what coach.run returned for each source
     self.progress_file = pathlib.Path(config['data']) / 'progress.json'
     try:
       self.progress = json.loads(self.progress_file.read_text(encoding='utf-8'))
     except (OSError, ValueError):
       self.progress = {}
-    self.progress = {'best': [], 'characters': [], 'games': {}, 'model': {}, 'elo': []} | self.progress
+    self.progress = {'best': [], 'characters': [], 'games': {}, 'model': {}, 'elo': [], 'elo_weeks': {}} | self.progress
 
   def save(self):
     unfinished = self.progress_file.with_suffix('.part')
@@ -226,6 +267,9 @@ class Game:
       games[score[0] == 0] += 1
       if rating and not slow:  # an AI that is late plays worse than its rating
         self.progress['elo'] = [*self.progress['elo'], [rating, int(score[1] == 0)]][-RECENT:]
+        elo, low, high = ai.elo(self.progress['elo'])
+        if low > ai.SCALE[0] and high < ai.SCALE[-1]:  # without a win and a loss it is not known yet
+          self.progress['elo_weeks'][coach.week(time.time())] = elo
       self.save()
 
   # The questions of the menu
@@ -238,6 +282,7 @@ class Game:
         time.sleep(.1)
       self.mail.best((self.progress['best'] + [0] * DRILLS)[:DRILLS])
       threading.Thread(target=self.beat, daemon=True).start()
+      threading.Thread(target=self.look_for_update, daemon=True).start()
       answered = 0
       while True:
         asked = self.mail['ask_id']
@@ -247,6 +292,11 @@ class Game:
         time.sleep(.01)
     except Closed:
       self.close()
+
+  def look_for_update(self):
+    if ai.newer():
+      with contextlib.suppress(Closed):
+        self.mail['update'] = 1
 
   def beat(self):
     """Tells the game we are here, and remembers its records and characters."""
@@ -352,29 +402,58 @@ class Game:
       self.save()
 
   def read_replays(self, mine, theirs, item, port):
-    against_ai, first = item >> 16, item & 0xFFFF
-    if against_ai == 2:
+    source, first = item >> 16, item & 0xFFFF
+    if source == 2:
       return self.list_games()
-    folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
-    newest = max((f.stat().st_mtime for f in folder.rglob('*.slp')), default=0) if first == 0 else None
-    if against_ai not in self.reports or newest not in (None, self.newest.get(against_ai)):  # going back up does not read them again
-      self.mail.say(t('Reading your last replays...', 'Leyendo tus ultimos replays...'))
-      out = io.StringIO()
-      with contextlib.redirect_stdout(out):
-        try:
-          # Offline replays have no connect codes, but against the AI you are always port 1
-          coach.run(argparse.Namespace(paths=[folder], player=None, port=HUMAN if against_ai else None, last=200, characters=1,
-                                       lang='es' if coach.spanish else 'en'))
-        except SystemExit as e:
-          print(e)
-      report = out.getvalue().strip()
-      elo = elo_report(self.progress['elo']) if against_ai else ''
-      self.reports[against_ai] = wrap(elo + (report.partition('\n')[2] or report))  # without "Reading..."
-      self.newest[against_ai] = newest
-    lines = self.reports[against_ai]
+    if first == 0:  # going back up does not read them again, unless there are new ones
+      for one in (0, 1) if source in (PROGRESS, PLAN) else (source,):
+        self.study(one)
+    if source == PLAN:
+      return self.show_plan()
+    if source == PROGRESS and first == 0:
+      self.reports[PROGRESS] = wrap(progress_report(self.weeks(), self.progress['elo_weeks']))
+    lines = self.reports[source]
     self.mail.rows(lines[first:first + LINES])
     self.mail['total'] = len(lines)
     self.mail.say(f'{first + 1}-{min(first + LINES, len(lines))} / {len(lines)}')
+
+  def study(self, against_ai):
+    folder = pathlib.Path(self.config['replays']) if against_ai else coach.documents() / 'Slippi'
+    newest = max((f.stat().st_mtime for f in folder.rglob('*.slp')), default=0)
+    if against_ai in self.reports and newest == self.newest.get(against_ai):
+      return
+    self.mail.say(t('Reading your last replays...', 'Leyendo tus ultimos replays...'))
+    out, self.facts[against_ai] = io.StringIO(), None
+    with contextlib.redirect_stdout(out):
+      try:
+        # Offline replays have no connect codes, but against the AI you are always port 1
+        self.facts[against_ai] = coach.run(argparse.Namespace(paths=[folder], player=None, port=HUMAN if against_ai else None, last=200,
+                                                              characters=1, lang='es' if coach.spanish else 'en'))
+      except SystemExit as e:
+        print(e)
+    report = out.getvalue().strip()
+    elo = elo_report(self.progress['elo']) if against_ai else ''
+    self.reports[against_ai] = wrap(elo + (report.partition('\n')[2] or report))  # without "Reading..."
+    self.newest[against_ai] = newest
+
+  def weeks(self):
+    """All your games, against people and against the AI: how you land or recover is yours, whoever the rival is."""
+    weeks = {}
+    for facts in filter(None, map(self.facts.get, (0, 1))):
+      for monday, numbers in facts[2].items():
+        weeks.setdefault(monday, Counter()).update(numbers)
+    return weeks
+
+  def show_plan(self):
+    facts = [f for f in map(self.facts.get, (0, 1)) if f]  # what fails against people goes first
+    if not facts:
+      raise ValueError(t('play some games first', 'juega antes unas partidas'))
+    rows = practice_plan([tip for f in facts for tip in f[1]], self.weeks())
+    self.mail.rows([text for _, text in rows])
+    self.mail.plan([exercise for exercise, _ in rows])
+    self.mail['mine'] = list(ai.CHARACTERS).index(melee.Character(facts[0][0]).name)  # the game takes your character from here
+    self.mail['total'] = len(rows)
+    self.mail.say(t('From your last games, most basic first', 'Segun tus partidas: primero lo mas basico'))
 
   def list_games(self):
     """The newest games, from Slippi and against the AI, to choose one."""

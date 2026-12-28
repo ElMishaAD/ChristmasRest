@@ -54,7 +54,14 @@ with tempfile.TemporaryDirectory() as folder:
   cr.helper.registered = cr.slippi.check_dolphin = lambda *a: None
   cr.slippi.detect_slippi = lambda: (str(folder), '')
   cr.ai.dolphin_running, cr.ai.start = lambda: True, None
+  cr.ai.newer = lambda: 'v9.9.9-beta'
+  opened, cr.webbrowser.open = [], lambda url: opened.append(url)
   root, app, _ = window()
+  offered = lambda: [w for w in app.page.winfo_children() if w.winfo_class() == 'TButton' and 'v9.9.9' in str(w.cget('text'))]
+  wait(root, offered)
+  offered()[0].invoke()
+  assert opened == ['https://github.com/ElMishaAD/ChristmasRest/releases/tag/v9.9.9-beta']
+  cr.ai.newer = lambda: None
   def states():
     return [str(state.cget('text')) for _, _, state, _ in app.files]
   def press_and_wait():

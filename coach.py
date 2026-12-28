@@ -1,6 +1,7 @@
 """Melee Replay Coach: reads your Slippi replays and tells you why you lose and what to practice first."""
 import argparse
 import ctypes
+import datetime
 import locale
 import pathlib
 import sys
@@ -89,6 +90,15 @@ SPANISH = {
         'Combos: pudiste hacer algo antes del {:.0f}% de los golpes seguidos, tus rivales del {:.0f}%. No esperes al siguiente: salta o ataca en cuanto puedas.',
     'right': 'la derecha', 'up and right': 'arriba y la derecha', 'up': 'arriba', 'up and left': 'arriba y la izquierda',
     'left': 'la izquierda', 'down and left': 'abajo y la izquierda', 'down': 'abajo', 'down and right': 'abajo y la derecha',
+    'You land {:.0f}%, your rivals {:.0f}%': 'Haces el {:.0f}%, tus rivales el {:.0f}%',
+    'You miss {:.0f}%, your rivals {:.0f}%': 'Fallas el {:.0f}%, tus rivales el {:.0f}%',
+    'Fell helpless: {} of {} stocks': 'Indefenso tras airdodge: {} de {} vidas',
+    'Per opening: {:.0f}, your rivals {:.0f}': 'Por entrada: {:.0f}, tus rivales {:.0f}',
+    'Late to escape: {:.0f}%, your rivals {:.0f}%': 'Tardas en salir: {:.0f}%, rivales {:.0f}%',
+    'You open {} times, your rivals {}': 'Entras {} veces, tus rivales {}',
+    'L-CANCELS YOU LAND, OF EACH 100': 'L-CANCELS QUE HACES, DE CADA 100', 'FALLS YOU TECH, OF EACH 100': 'CAIDAS CON TECH, DE CADA 100',
+    'DAMAGE PER OPENING': 'DAÑO POR ENTRADA', 'STOCKS LOST HELPLESS, OF EACH 100': 'VIDAS PERDIDAS INDEFENSO, DE CADA 100',
+    'Since {}: from {:.0f} to {:.0f}': 'Desde el {}: de {:.0f} a {:.0f}',
     'Nothing stands out against these rivals.': 'Nada destaca frente a estos rivales.',
     'Too few games: this needs at least {} to give advice.': 'Pocas partidas: hacen falta al menos {} para dar consejos.',
     'Compared only with the rivals in these replays. Treat it as a hint, not a verdict.':
@@ -335,45 +345,83 @@ def combos(sides):
   return len(taken), [c for c in taken if c[2]], [c for c in taken if c[3] and c[3][0] >= FAR]
 
 
+def week(when):
+  """The Monday of that week, as 2026-12-28."""
+  day = datetime.date.fromtimestamp(when)
+  return (day - datetime.timedelta(day.weekday())).isoformat()
+
+
+# What the progress looks at: title, what counts, out of what, scale, and how many a week needs before its number means something
+METRICS = {'l-cancel': ('L-CANCELS YOU LAND, OF EACH 100', 'cancels', 'landings', 100, 20), 'tech': ('FALLS YOU TECH, OF EACH 100', 'techs', 'falls', 100, 20),
+           'punishes': ('DAMAGE PER OPENING', 'damage', 'openings', 1, 20), 'recovery': ('STOCKS LOST HELPLESS, OF EACH 100', 'helpless', 'deaths', 100, 20)}
+
+
+def tally(me, rival):
+  """One game, in numbers that can be added to those of others."""
+  (hit, landings), falls, (n, damage, _) = cancel_rate([me]), sum(me.techs.values()), punishes([rival])
+  return Counter(cancels=hit, landings=landings, techs=falls - me.techs['missed'], falls=falls, damage=n * damage, openings=n,
+                 helpless=sum(d['helpless'] for d in me.deaths), deaths=len(me.deaths))
+
+
+def by_week(weeks, kind):
+  """[(monday, value)] of the weeks with enough games, the oldest first."""
+  _, part, whole, scale, least = METRICS[kind]
+  return [(monday, scale * w[part] / w[whole]) for monday, w in sorted(weeks.items()) if w[whole] >= least]
+
+
+def short_day(monday):
+  return f'{monday[8:]}/{monday[5:7]}'
+
+
+def trend(weeks, kind):
+  values = by_week(weeks, kind) if kind in METRICS else []
+  return t('Since {}: from {:.0f} to {:.0f}', short_day(values[0][0]), values[0][1], values[-1][1]) if len(values) > 1 else ''
+
+
 def advice(me, rivals):
+  """[(what to work on, the advice, the same in a few words)], the most basic first."""
   tips = []
   (mine, my_all), (theirs, their_all) = cancel_rate(me), cancel_rate(rivals)
   if my_all >= 20 and their_all >= 20:
     a, b = 100 * mine / my_all, 100 * theirs / their_all
     if a < 90 and a < b - 5 or a < 60:
-      tips.append(t('L-cancel: you land {:.0f}%, your rivals {:.0f}%. Press L, R or Z in the last 7 frames '
-                    'before you touch the ground.', a, b)
-                  + '\n   ' + t('  Most of your misses: {}.', t(total(me, 'misses').most_common(1)[0][0])))
+      tips.append(('l-cancel', t('L-cancel: you land {:.0f}%, your rivals {:.0f}%. Press L, R or Z in the last 7 frames '
+                                 'before you touch the ground.', a, b)
+                   + '\n   ' + t('  Most of your misses: {}.', t(total(me, 'misses').most_common(1)[0][0])),
+                   t('You land {:.0f}%, your rivals {:.0f}%', a, b)))
 
   deaths = [d for s in me for d in s.deaths]
   helpless = sum(d['helpless'] for d in deaths)
   if helpless >= 3 and helpless >= .1 * len(deaths):
-    tips.append(t('Recovery: {} of your {} stocks were lost falling helpless after an airdodge.', helpless, len(deaths)))
+    tips.append(('recovery', t('Recovery: {} of your {} stocks were lost falling helpless after an airdodge.', helpless, len(deaths)),
+                 t('Fell helpless: {} of {} stocks', helpless, len(deaths))))
 
   mine, theirs = total(me, 'techs'), total(rivals, 'techs')
   if min(sum(mine.values()), sum(theirs.values())) >= 20:
     a, b = 100 * mine['missed'] / sum(mine.values()), 100 * theirs['missed'] / sum(theirs.values())
     if a > b + 5:
-      tips.append(t('Teching: you miss {:.0f}% of your knockdowns, your rivals {:.0f}%. '
-                    'Press L or R just before you hit the ground.', a, b))
+      tips.append(('tech', t('Teching: you miss {:.0f}% of your knockdowns, your rivals {:.0f}%. '
+                             'Press L or R just before you hit the ground.', a, b), t('You miss {:.0f}%, your rivals {:.0f}%', a, b)))
 
   (they_open, they_deal, _), (i_open, i_deal, _) = punishes(me), punishes(rivals)
   if i_deal < .8 * they_deal:
-    tips.append(t('Punishes: you deal {:.0f}% per opening, your rivals {:.0f}%. You get in; work on what comes '
-                  'after the first hit.', i_deal, they_deal))
+    tips.append(('punishes', t('Punishes: you deal {:.0f}% per opening, your rivals {:.0f}%. You get in; work on what comes '
+                               'after the first hit.', i_deal, they_deal), t('Per opening: {:.0f}, your rivals {:.0f}', i_deal, they_deal)))
   (mine, my_free, _), (theirs, their_free, _) = combos(me), combos(rivals)
   if min(mine, theirs) >= 50:
     a, b = 100 * len(my_free) / mine, 100 * len(their_free) / theirs
     if a > b + 10:
-      tips.append(t('Combos: you could act before {:.0f}% of the hits that came after another, your rivals {:.0f}%. '
-                    'Do not wait for the next one: jump or attack as soon as you can.', a, b))
+      tips.append(('combos', t('Combos: you could act before {:.0f}% of the hits that came after another, your rivals {:.0f}%. '
+                               'Do not wait for the next one: jump or attack as soon as you can.', a, b),
+                   t('Late to escape: {:.0f}%, your rivals {:.0f}%', a, b)))
   if i_open < .8 * they_open:
-    tips.append(t('Neutral: you get {} openings, your rivals {}. You get hit most while: {}.', i_open, they_open,
-                  t(total(me, 'doing').most_common(1)[0][0])))
+    tips.append(('neutral', t('Neutral: you get {} openings, your rivals {}. You get hit most while: {}.', i_open, they_open,
+                              t(total(me, 'doing').most_common(1)[0][0])), t('You open {} times, your rivals {}', i_open, they_open)))
   return tips
 
 
 def report(games):
+  """Prints it, and returns the advice."""
   me, rivals = [g[0] for g in games], [g[1] for g in games]
   won, lost = sum(g[2] is True for g in games), sum(g[2] is False for g in games)
   draws = len(games) - won - lost
@@ -382,11 +430,12 @@ def report(games):
                  t(', {} undecided', draws) if draws else ''))
 
   print('\n' + t('PRACTICE THIS FIRST'))
+  tips = []
   if len(games) < MIN_GAMES:
     print('  ' + t('Too few games: this needs at least {} to give advice.', MIN_GAMES))
   else:
     tips = advice(me, rivals)
-    for n, tip in enumerate(tips, 1):
+    for n, (_, tip, _) in enumerate(tips, 1):
       print(f'  {n}. {tip}')
     if not tips:
       print('  ' + t('Nothing stands out against these rivals.'))
@@ -448,6 +497,7 @@ def report(games):
     print('  ' + t('Techs, {}: {}', t(who), ranking(total(sides, 'techs'))))
   print('  ' + t('After a missed tech: {}', ranking(total(me, 'getups'))))
   print('  ' + t('From the ledge: {}', ranking(total(me, 'ledge'))))
+  return tips
 
 
 def documents():
@@ -465,6 +515,7 @@ def system_language():
 
 
 def run(args):
+  """Prints the reports. Returns the character you play most, the advice for it and the tally of each week with all of them."""
   global spanish
   spanish = (args.lang or system_language()) == 'es'
   paths = args.paths or [documents() / 'Slippi']
@@ -477,13 +528,13 @@ def run(args):
   skipped, games = Counter(), []
   for f in files:
     try:
-      games.append(read(f))
+      games.append((f.stat().st_mtime, read(f)))
     except Skip as why:
       skipped[str(why)] += 1
   # You are the connect code that shows up the most
   code, port = (args.player or '').upper().replace('＃', '#'), args.port
   if not code and not port:
-    codes = Counter(c for g in games for c in map(code_of, g.start.players) if c)
+    codes = Counter(c for _, g in games for c in map(code_of, g.start.players) if c)
     if codes:
       code = codes.most_common(1)[0][0]
     elif games and not (sys.stdin and sys.stdin.isatty()):  # nobody to ask
@@ -492,11 +543,12 @@ def run(args):
       answer = input(t('These replays have no connect codes. Which port are you (1-4)? ')).strip()
       port = int(answer) if answer in ('1', '2', '3', '4') else 1
 
-  by_character = {}
-  for g in games:
+  by_character, weeks = {}, {}
+  for when, g in games:
     try:
       result = analyze(g, code, port)
       by_character.setdefault(CHARACTERS[result[0].character], []).append(result)
+      weeks.setdefault(week(when), Counter()).update(tally(*result[:2]))
     except Skip as why:
       skipped[str(why)] += 1
   if skipped:
@@ -505,8 +557,9 @@ def run(args):
     raise SystemExit(t('No usable replays.'))
   if code:
     print(code)
-  for results in sorted(by_character.values(), key=len, reverse=True)[:args.characters]:
-    report(results)
+  most = sorted(by_character.values(), key=len, reverse=True)[:args.characters]
+  tips = [report(results) for results in most]
+  return most[0][0][0].character, tips[0], weeks
 
 
 def main():

@@ -1,13 +1,18 @@
 """Local games against phillip, vladfi1's AI (https://github.com/vladfi1/slippi-ai)."""
+import http.client
 import json
 import math
 import os
 import pathlib
+import re
 import subprocess
+import urllib.request
 
 from slippi_ai import models, session
 from slippi_ai.gui import runner
 
+VERSION = '0.9.0'
+REPO = 'ElMishaAD/ChristmasRest'
 CHARACTERS = {
     'FOX': 'Fox', 'FALCO': 'Falco', 'MARTH': 'Marth', 'SHEIK': 'Sheik', 'JIGGLYPUFF': 'Jigglypuff', 'PEACH': 'Peach',
     'CPTFALCON': 'Captain Falcon', 'POPO': 'Ice Climbers', 'PIKACHU': 'Pikachu', 'YOSHI': 'Yoshi', 'SAMUS': 'Samus',
@@ -100,6 +105,19 @@ def elo(results):
   best = max(scores, key=scores.get)
   possible = [mine for mine in SCALE if scores[mine] > scores[best] - 1.92]
   return best, possible[0], possible[-1]
+
+
+def newer():
+  """The tag of the newest release if it is newer than this one; None if not, or without internet."""
+  number = lambda tag: tuple(map(int, re.findall(r'\d+', tag)[:3]))
+  request = urllib.request.Request(f'https://api.github.com/repos/{REPO}/releases?per_page=10', headers={'User-Agent': 'ChristmasRest'})
+  try:
+    with urllib.request.urlopen(request, timeout=5) as answer:
+      tags = [r['tag_name'] for r in json.load(answer) if not r['draft'] and re.fullmatch(r'v\d+\.\d+\.\d+[a-z-]*', r['tag_name'])]
+  except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+    return None
+  newest = max(tags, key=number, default=None)
+  return newest if newest and number(newest) > number(VERSION) else None
 
 
 def dolphin_running():
