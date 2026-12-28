@@ -118,6 +118,12 @@ def t(english, spanish):
   return spanish if coach.spanish else english
 
 
+def label(model, player):
+  if model.name == ai.REYN.name:
+    return 'Reyn: ' + t(player, ai.ORDERS[player])
+  return t('like ', 'como ') + player if player else model.name
+
+
 def key(model, player):
   return f'{model.sha256}:{player}' if player else model.sha256
 
@@ -301,7 +307,7 @@ class Game:
     for m, rating, knows, player in found[first:first + 10]:
       won, lost = self.progress['games'].get(key(m, player), (0, 0))
       status = t('ready', 'lista') if models.downloaded_path(m) else f'{m.size / 1e6:.0f}MB'
-      rows.append(f"{'+' if knows else ' '}{(t('like ', 'como ') + player if player else m.name)[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
+      rows.append(f"{'+' if knows else ' '}{label(m, player)[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
     self.mail.rows(rows)
     self.mail['total'] = len(found)
     if self.slow:

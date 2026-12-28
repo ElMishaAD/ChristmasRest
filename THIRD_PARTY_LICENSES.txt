@@ -15448,7 +15448,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 
-======== Faynt-10M-Arena (the AI faynt-10m-d0, downloaded separately; converted to ONNX by ChristmasRest) ========
+======== Faynt (10M and 75M: Base, Expert, Arena) and Reyn-26C (the AIs that end in d0, downloaded separately; converted to ONNX by ChristmasRest) ========
 
 MIT License
 

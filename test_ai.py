@@ -38,6 +38,7 @@ def published(name, characters):
 
 
 # Faynt plays everybody, and is the only one for some. It comes last: nobody has published its rating
+FAYNTS = [m.name for m in ai.FRISSON[1:]]
 with tempfile.TemporaryDirectory() as folder:
   saved = pathlib.Path(folder) / 'index.json'
   saved.write_text('{"models": [{"sha256": "super-gm", "ratings": {"FOX": 3000}}]}')
@@ -47,14 +48,15 @@ with tempfile.TemporaryDirectory() as folder:
   assert ai.FAYNT.compatible()
   models.ModelInfo.compatible = lambda self: True
   names = lambda theirs: [m.name for m, _, _, _ in ai.opponents('MARIO', theirs)]
-  assert all(ai.FAYNT.name in names(character) for character in ai.CHARACTERS) and names('ROY') == [ai.FAYNT.name]
-  assert names('FOX') == ['super-gm', ai.FAYNT.name, 'gm'] and names('NESS') == [ai.FAYNT.name, 'ness']
+  assert all(ai.FAYNT.name in names(character) for character in ai.CHARACTERS) and names('ROY') == [*FAYNTS, ai.FAYNT.name]
+  assert names('FOX') == [ai.REYN.name] * len(ai.ORDERS) + ['super-gm', *FAYNTS, 'gm', ai.FAYNT.name] and names('NESS') == [*FAYNTS, 'ness', ai.FAYNT.name]
+  assert all(len(m.sha256) == 64 and m.url.endswith(f'/{m.name}.onnx') for m in [*ai.FRISSON, ai.REYN])
 
   # A player: one line, first, with the best model against yours. Those who asked to be left out never appear
   zain = [name for name in ai.PLAYERS['Zain'] if name not in ai.PLAYERS['Kodorin']][:2]
   entries[:] = [published(zain[0], ['MARTH']), models.ModelInfo(zain[1], '', zain[1], 1, 1, 1, 'RL', ['MARTH'], ['MARIO'], 21)]
   assert [(m.name, player) for m, _, _, player in ai.opponents('MARIO', 'MARTH')][0] == (zain[1], 'Zain')
-  assert [player for _, _, _, player in ai.opponents('MARIO', 'MARTH')] == ['Zain', None, None, None]
+  assert [player for _, _, _, player in ai.opponents('MARIO', 'MARTH')] == ['Zain', *ai.ORDERS, None, None, *[None] * len(ai.FRISSON)]
   assert not {'Hungrybox', 'Mang0', 'Wizzrobe', 'M2K', 'OkayP', 'Plup', 'Medz'} & set(ai.PLAYERS)
 
 # ELO: 1-1 is the rating of the AI, 3-1 is 191 more, and without a win (or a loss) there is only one end
