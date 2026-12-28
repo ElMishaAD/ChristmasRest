@@ -13,7 +13,8 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
     It reacts instantly, which no person can. There are five of them, from one that learned only from ranked games to one that then trained
     against itself.
   - **Reyn** is a Faynt that obeys an order: shoot lasers, grab, stay on the platforms... Fox, Falco, Marth and Mario.
-- **Training**: 22 exercises that tell you what went wrong and by how many frames.
+- **Training**: 22 exercises for everybody and one to three of each character (its combos, Marth's tipper, Peach's float cancel...). They tell you what
+  went wrong and by how many frames.
   - Technique: L-cancel, short hop, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
   - Defense: SDI, tech, escape grabs, out of shield.
   - Offense: combos, shield pressure, tech chase, reaction, flying target.
@@ -122,7 +123,8 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
     Reacciona al instante, algo que ninguna persona puede hacer; las demás esperan de 18 a 24 fotogramas. Hay cinco, desde una que solo aprendió de
     partidas de ranked hasta otra que después entrenó contra sí misma.
   - **Reyn** es un Faynt que obedece una orden: disparar láseres, agarrar, quedarse en las plataformas... Con Fox, Falco, Marth y Mario.
-- **Training**: 22 ejercicios que te dicen en qué has fallado y por cuántos fotogramas.
+- **Training**: 22 ejercicios para todos y de uno a tres propios de cada personaje (sus combos, la punta de Marth, el float cancel de Peach...). Te dicen
+  en qué has fallado y por cuántos fotogramas.
   - Técnica: L-cancel, salto corto, wavedash, ledgedash (GALINT), ledge stall, shield drop, powershield, multishine.
   - Defensa: SDI, tech, salir de agarres, salir del escudo.
   - Ataque: combos, presión al escudo, tech chase, reacción, blanco volador.
