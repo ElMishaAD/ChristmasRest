@@ -42,7 +42,7 @@ typedef struct {
 } Drill;
 enum { ANY, JAB = 2, DASH = 6, FTILT, UTILT, DTILT, FSMASH, USMASH, DSMASH, NAIR, FAIR, BAIR, UAIR, DAIR, NEUTRAL_B, SIDE_B, UP_B, DOWN_B,
        FTHROW = 53, BTHROW, UTHROW, DTHROW, CARGO_UP = 59, GRAB = 255 };  // the game's own numbers, except the last one
-static const Drill DRILLS[84];
+static const Drill DRILLS[83];
 
 struct { u32 magic; int tries, good, streak, best, result, frames; } score = {0x53434F52};
 static char message[48];
@@ -665,16 +665,22 @@ static void chain_after(void) {  // n0: the first one landed, n1: percent, n2: p
   else if (n[0] && d->first && !stuck && ++n[3] > 12) BAD("%s", T("IT GOT AWAY", "SE HA ESCAPADO")), restart_in = 40;
 }
 
-static void punish_after(void) {  // n0: frames since its hit on your shield ended, n1: percent
+static void punish_reset(void) { face_off(5, 0); }
+static void punish_before(void) {  // n6: time to its next down tilt, which leaves you close enough to answer
+  if (restart_in || STATE(foe) != S_WAIT) return;
+  if (++n[6] > 50 + (clock & 31)) hold(BTN_A, 0, -.5f), n[6] = 0, restart_in = 170;
+}
+static void punish_after(void) {  // n0: frames since its hit on your shield ended, n1: percent, n2: frames it has been free
   int percent = (int)PERCENT(foe);
   SHIELD(me) = 60;
-  if (was == S_GUARD_STUN && STATE(me) != S_GUARD_STUN) n[0] = 1;
+  if (was == S_GUARD_STUN && STATE(me) != S_GUARD_STUN) n[0] = 1, n[2] = 0;
   else if (n[0]) n[0]++;
   if (n[0] && percent > n[1]) {
-    if (LANDED(me) == DRILLS[drill].then) GOOD(T("PUNISHED in %d frames", "CASTIGADO en %d fotogramas"), score.frames = n[0] - 1);
-    else BAD("%s", T("That was another move", "Ese era otro golpe"));
+    if (LANDED(me) != DRILLS[drill].then) BAD("%s", T("That was another move", "Ese era otro golpe"));
+    else if (n[2]) BAD(T("LATE: it was free for %d frames", "TARDE: llevaba %d fotogramas libre"), score.frames = n[2]);
+    else GOOD(T("PUNISHED in %d frames", "CASTIGADO en %d fotogramas"), score.frames = n[0] - 1);
     n[0] = 0;
-  } else if (n[0] > 45) BAD("%s", T("TOO LATE: it could act again", "TARDE: ya podia moverse")), n[0] = 0;
+  } else if (n[0] && STATE(foe) == S_WAIT && ++n[2] > 20) BAD("%s", T("TOO LATE: it could act again", "TARDE: ya podia moverse")), n[0] = 0;
   n[1] = percent;
 }
 
@@ -775,7 +781,7 @@ static void wobble_after(void) {  // n0: hits while it is held, n1: percent, n2:
 #define SWEET(who, en, es, help, ayuda, then, least) \
   {{en, es}, {help, ayuda}, -1, -1, 0, chain_reset, 0, chain_after, {}, who + 1, ANY, then, least, {0, 40, 80, 120}}
 #define PUNISH(who, en, es, then) \
-  {{en, es}, {"Block Fox, then punish him at once", "Cubrete de Fox y castigalo enseguida"}, FOX, FD, 0, next_to, smash_before, punish_after, {}, who + 1, ANY, then, 0, {}}
+  {{en, es}, {"Block Fox, then punish him at once", "Cubrete de Fox y castigalo enseguida"}, FOX, FD, 0, punish_reset, punish_before, punish_after, {}, who + 1, ANY, then, 0, {}}
 static const Drill DRILLS[] = {
   {BOTH("L-cancel"), {"Do an aerial, press L, R or Z to land", "Haz un aereo y pulsa L, R o Z al caer"}, -1, -1, 0, middle, 0, lcancel_after},
   {{"Short hop", "Salto corto"}, {"Jump and let go at once", "Salta y suelta enseguida"}, -1, -1, 0, middle, 0, shorthop_after},
@@ -854,7 +860,6 @@ static const Drill DRILLS[] = {
   {{"Double jump cancel", "Cancelar doble salto"}, {"Jump twice and attack at once", "Salta dos veces y ataca enseguida"}, -1, -1, 0, middle, 0, djc_after, .who = MEWTWO + 1},
   CHAIN(MEWTWO, "Down throw > up tilt", "Lanzar abajo > up tilt", DTHROW, UTILT, 0, FOX, "Fox", 0, 20, 40, 60),
   SWEET(ZELDA, "Lightning kick", "Patada relampago", "Hit with the tip of the foot (fair)", "Dale con la punta del pie (fair)", FAIR, 20),
-  PUNISH(ZELDA, "Up smash out of shield", "Up smash desde el escudo", USMASH),
   CHAIN(ZELDA, "Down throw > fair", "Lanzar abajo > fair", DTHROW, FAIR, 0, FOX, "Fox", 0, 20, 40, 60),
   CHAIN(PICHU, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
   CHAIN(PICHU, "Up throw > nair", "Lanzar arriba > nair", UTHROW, NAIR, 0, FOX, "Fox", 0, 20, 40, 60),
