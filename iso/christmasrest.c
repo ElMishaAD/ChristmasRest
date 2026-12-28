@@ -188,7 +188,7 @@ static void draw_menu(void) {
       int at = nth(top + i);
       const Drill *d = &DRILLS[at];
       int here = cursor == 3 + top + i;
-      PRINT(here ? GOLD : WHITE, 1, 6 + i, "%c %-24s", here ? '>' : ' ', d->name[!!mail.spanish]);
+      PRINT(here ? GOLD : d->who ? GREEN : WHITE, 1, 6 + i, "%c %-24s", here ? '>' : ' ', d->name[!!mail.spanish]);
       if (mail.best[at]) PRINT(GREEN, 30, 6 + i, T("best %d", "mejor %d"), mail.best[at]);
     }
     if (cursor > 2) {
