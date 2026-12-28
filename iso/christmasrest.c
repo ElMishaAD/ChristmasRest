@@ -2,7 +2,7 @@
 #include "melee.h"
 
 // The program on the PC and the game talk through this. The program finds it by its first two words.
-enum { LINES = 12, WIDTH = 46, DRILLS_MAX = 40 };
+enum { LINES = 12, WIDTH = 46, DRILLS_MAX = 100 };
 volatile struct {
   u32 magic[2];
   int spanish, character, rival;          // the program writes these into the ISO before it opens it
@@ -23,7 +23,9 @@ static const struct { s8 kind; const char *name; } CHARACTERS[] = {
   {13, "Pikachu"}, {17, "Yoshi"}, {16, "Samus"}, {7, "Luigi"}, {22, "Dr. Mario"}, {25, "Ganondorf"}, {8, "Mario"}, {1, "Donkey Kong"},
   {6, "Link"}, {21, "Young Link"}, {11, "Ness"}, {5, "Bowser"}, {4, "Kirby"}, {10, "Mewtwo"}, {18, "Zelda"}, {24, "Pichu"},
   {3, "Game and Watch"}, {23, "Roy"}};
-enum { FOX, FALCO, MARTH };
+enum { FOX, FALCO, MARTH, SHEIK, PUFF, PEACH, FALCON, CLIMBERS, PIKACHU,
+       YOSHI, SAMUS, LUIGI, DOC, GANON, MARIO, DK, LINK,
+       YLINK, NESS, BOWSER, KIRBY, MEWTWO, ZELDA, PICHU, GAW, ROY };
 static const struct { u16 kind; float edge; const char *name; } STAGES[] = {
   {0x20, 85.57f, "Final Destination"}, {0x1F, 68.4f, "Battlefield"}, {0x1C, 77.27f, "Dream Land"}, {0x08, 56.0f, "Yoshi's Story"},
   {0x02, 63.35f, "Fountain"}, {0x03, 87.75f, "Pokemon Stadium"}};
@@ -128,6 +130,19 @@ static int line_color(void) { return mail.state == FAILED ? RED : GREEN; }
 
 static int clock;  // moves what falls
 
+// The menu lists the exercises of the chosen character first, and then everybody's
+static int listed(void) {
+  int all = 0;
+  for (int i = 0; i < COUNT(DRILLS); i++) all += !DRILLS[i].who || DRILLS[i].who == character + 1;
+  return all;
+}
+static int nth(int row) {
+  for (int mine = 1; mine >= 0; mine--)
+    for (int i = 0; i < COUNT(DRILLS); i++)
+      if (DRILLS[i].who == (mine ? character + 1 : 0) && row-- == 0) return i;
+  return 0;
+}
+
 static void draw_menu(void) {
   if (!text) return;
   DevText_Erase(text);
@@ -169,14 +184,15 @@ static void draw_menu(void) {
     row(2, cursor == 0, T("You", "Tu"), CHARACTERS[character].name, 1);
     row(3, cursor == 1, T("Rival", "Rival"), CHARACTERS[rival].name, 1);
     row(4, cursor == 2, T("Stage", "Escenario"), STAGES[stage].name, 1);
-    for (int i = 0; i < 11 && top + i < COUNT(DRILLS); i++) {
-      const Drill *d = &DRILLS[top + i];
+    for (int i = 0; i < 11 && top + i < listed(); i++) {
+      int at = nth(top + i);
+      const Drill *d = &DRILLS[at];
       int here = cursor == 3 + top + i;
       PRINT(here ? GOLD : WHITE, 1, 6 + i, "%c %-24s", here ? '>' : ' ', d->name[!!mail.spanish]);
-      if (mail.best[top + i]) PRINT(GREEN, 30, 6 + i, T("best %d", "mejor %d"), mail.best[top + i]);
+      if (mail.best[at]) PRINT(GREEN, 30, 6 + i, T("best %d", "mejor %d"), mail.best[at]);
     }
     if (cursor > 2) {
-      const Drill *d = &DRILLS[cursor - 3];
+      const Drill *d = &DRILLS[nth(cursor - 3)];
       if (d->ai && mail.line[0]) PRINT(line_color(), 2, 18, "%s", (char *)mail.line);
       else PRINT(GREEN, 2, 18, "%s", d->help[!!mail.spanish]);
       if (d->ai && !was_open) PRINT(RED, 2, 19, "%s", T("Needs the ChristmasRest program open", "Necesita el programa ChristmasRest abierto"));
@@ -202,7 +218,7 @@ static int rows_in_page(void) {
     if (answered() && mail.state == DONE) models = mail.total;
     return 3 + (was_open ? models : 0);
   }
-  return 3 + COUNT(DRILLS);
+  return 3 + listed();
 }
 
 static void open_page(int next) {
@@ -307,7 +323,7 @@ static void menu_frame(void) {
     } else if (cursor > 2 && page == MODELS) {
       if (open && answered() && mail.state == DONE) lbAudioAx_80024030(1), ask(ASK_LOAD, cursor - 3), loading = START_AI;
     } else if (cursor > 2) {
-      drill = cursor - 3;
+      drill = nth(cursor - 3);
       if (!DRILLS[drill].ai) leave(START_DRILL);
       else if (open) lbAudioAx_80024030(1), ask(ASK_LOAD, -1), loading = START_DRILL;
     }

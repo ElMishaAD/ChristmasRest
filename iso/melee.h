@@ -34,6 +34,8 @@ void gm_SetupRulesDefaults(Rules *);
 void gm_SetupAllPlayerDefaults(Player *);
 void gm_LoadAnnouncer(void);
 void *Player_GetEntity(int slot);
+void *Player_GetEntityAtIndex(int slot, int which);  // 1: the other Ice Climber
+void plStale_ResetStaleMoveTableForPlayer(int slot);
 void lbAudioAx_80024030(int sound);  // 0 back, 1 accept, 2 move
 void *DevText_GetGObj(void);
 DevText *DevText_Create(int id, int x, int y, int w, int h, void *buffer);

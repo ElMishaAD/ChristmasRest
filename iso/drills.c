@@ -10,11 +10,14 @@
 #define STICK(f) (&AT(f, 0x620, float))
 #define PRESSED(f) AT(f, 0x668, u32)
 #define SINCE_SHIELD(f) AT(f, 0x67F, u8)  // frames since L, R or Z, the game's own count: it cancels lag when under 7
+#define ANIMATION(f) AT(f, 0x894, float)  // frame of the current animation
 #define PERCENT(f) AT(f, 0x1830, float)
 #define HITLAG(f) AT(f, 0x195C, float)
 #define JUMPS_USED(f) AT(f, 0x1968, u8)
 #define LEDGE_SAFE(f) AT(f, 0x1990, int)  // frames of intangibility left
 #define SHIELD(f) AT(f, 0x1998, float)
+#define ATTACK(f) AT(f, 0x206C, u16)  // goes up with every attack
+#define LANDED(f) AT(f, 0x208C, int)  // the last move that hit, one of the moves below
 #define IN_HITLAG(f) (AT(f, 0x221A, u8) & 0x20)
 #define IN_HITSTUN(f) (AT(f, 0x221C, u8) & 2)
 enum { S_WAIT = 14, S_TURN = 18, S_DASH = 20, S_RUN = 21, S_JUMPSQUAT = 24, S_JUMP = 25, S_JUMP_B = 26, S_FALL = 29, S_TUMBLE = 38, S_SQUAT = 39,
@@ -32,8 +35,14 @@ typedef struct {
   s8 ai;            // the AI plays the rival
   void (*reset)(void), (*before)(void), (*after)(void);
   const char *options[4][2];
+  // Exercises of one character
+  u8 who;                    // character + 1; 0: everybody
+  u8 first, then, least;     // moves, and the damage the second one must do
+  u8 percents[4];            // instead of options
 } Drill;
-static const Drill DRILLS[22];
+enum { ANY, JAB = 2, DASH = 6, FTILT, UTILT, DTILT, FSMASH, USMASH, DSMASH, NAIR, FAIR, BAIR, UAIR, DAIR, NEUTRAL_B, SIDE_B, UP_B, DOWN_B,
+       FTHROW = 53, BTHROW, UTHROW, DTHROW, CARGO_UP = 59, GRAB = 255 };  // the game's own numbers, except the last one
+static const Drill DRILLS[84];
 
 struct { u32 magic; int tries, good, streak, best, result, frames; } score = {0x53434F52};
 static char message[48];
@@ -113,14 +122,16 @@ static void draw_drill(void) {
   PRINT(GOLD, 1, 1, T("%d of %d   Streak %d   Best %d", "%d de %d   Racha %d   Mejor %d"), score.good, score.tries, score.streak, score.best);
   PRINT(GREY, 1, 2, "%s", T("D-pad: down menu, left again", "Cruceta: abajo menu, izq. repetir"));
   if (d->options[0][0]) PRINT(WHITE, 1, 3, T("Up: %s", "Arriba: %s"), d->options[option][!!mail.spanish]);
+  else if (d->percents[1]) PRINT(WHITE, 1, 3, T("Up: %d damage", "Arriba: %d de dano"), d->percents[option]);
 }
+static int has_option(int i) { return i < 4 && (DRILLS[drill].options[i][0] || (i && DRILLS[drill].percents[i])); }
 
 static void drill_start(void) {
   score.tries = score.good = score.streak = score.best = score.result = score.frames = 0;
   message[0] = message_color = option = clock = 0;
   was = foe_was = in_state = foe_in_state = restart_in = 0;
   forget();
-  panel(20, 24, 46, DRILLS[drill].options[0][0] ? 4 : 3);
+  panel(20, 24, 46, has_option(1) ? 4 : 3);
   draw_drill();
 }
 
@@ -138,8 +149,8 @@ static void drill_before(void) {
     gm_801A4B60();
     return;
   }
-  if (pressed & UP && d->options[0][0]) {
-    option = option < 3 && d->options[option + 1][0] ? option + 1 : 0;
+  if (pressed & UP && has_option(1)) {
+    option = has_option(option + 1) ? option + 1 : 0;
     restart_in = 1;
     redraw = 1;
   }
@@ -620,7 +631,151 @@ static void juggle_after(void) {  // n1: frames on the ground and free
   if (!n[0] && n[1] > 20) GOOD("%s", T("LANDED SAFELY", "CAES A SALVO")), n[0] = 1, restart_in = 40;
 }
 
+// ---- Exercises of one character
+
+static int caught(char *f) { return between(STATE(f), S_GRABBED, S_GRABBED_END + 4); }
+static void chain_reset(void) {
+  const Drill *d = &DRILLS[drill];
+  plStale_ResetStaleMoveTableForPlayer(0);  // the damage must not depend on how many times you tried
+  face_off(20, d->percents[option]);
+  n[0] = !d->first;
+}
+static void chain_after(void) {  // n0: the first one landed, n1: percent, n2: percent before the second, n3: frames free, n4, n7: their attacks
+  const Drill *d = &DRILLS[drill];
+  int percent = (int)PERCENT(foe), s = STATE(foe), grabbed = caught(foe) && !between(foe_was, S_GRABBED, S_GRABBED_END + 4);
+  int stuck = IN_HITSTUN(foe) || IN_HITLAG(foe) || caught(foe) || between(s, 239, 243) || s == S_DOWN || s == S_DOWN + 2 || s == S_DOWN + 8 || s == S_DOWN + 10;
+  if (restart_in) return;
+  if (percent > n[1] || grabbed) {
+    int move = grabbed ? GRAB : LANDED(me);
+    n[5] = HSD_Randi(3), n[6] = HSD_Randi(3);
+    if (n[0] && move == d->then && ATTACK(me) != n[4]) {
+      if (n[7] != ATTACK(me)) n[7] = ATTACK(me), n[2] = n[1];
+      int damage = percent - n[2];
+      if (n[3]) BAD(T("LATE: it was free for %d frames", "TARDE: llevaba %d fotogramas libre"), score.frames = n[3]), restart_in = 60;
+      else if (damage >= d->least) GOOD(T("GOOD: %d damage", "BIEN: %d de dano"), score.frames = damage), restart_in = 90;
+    } else if (move == d->first) {
+      n[0] = 1, n[4] = ATTACK(me);
+      SAY(GOLD, "%s", T("Now the second one", "Ahora el segundo"));
+    } else if (!n[0]) SAY(GOLD, "%s", T("That was another move", "Ese era otro golpe")), restart_in = 60;
+    n[3] = 0;
+  }
+  n[1] = percent;
+  if (restart_in) return;
+  if (n[7] && ATTACK(me) != n[7]) BAD(T("WEAK HIT: %d damage. It can do %d", "GOLPE FLOJO: %d de dano. Puede hacer %d"), score.frames = percent - n[2], d->least), restart_in = 60;
+  else if (n[0] && d->first && !stuck && ++n[3] > 12) BAD("%s", T("IT GOT AWAY", "SE HA ESCAPADO")), restart_in = 40;
+}
+
+static void punish_after(void) {  // n0: frames since its hit on your shield ended, n1: percent
+  int percent = (int)PERCENT(foe);
+  SHIELD(me) = 60;
+  if (was == S_GUARD_STUN && STATE(me) != S_GUARD_STUN) n[0] = 1;
+  else if (n[0]) n[0]++;
+  if (n[0] && percent > n[1]) {
+    if (LANDED(me) == DRILLS[drill].then) GOOD(T("PUNISHED in %d frames", "CASTIGADO en %d fotogramas"), score.frames = n[0] - 1);
+    else BAD("%s", T("That was another move", "Ese era otro golpe"));
+    n[0] = 0;
+  } else if (n[0] > 45) BAD("%s", T("TOO LATE: it could act again", "TARDE: ya podia moverse")), n[0] = 0;
+  n[1] = percent;
+}
+
+static void floatcancel_after(void) {  // n0: airborne frames
+  int s = STATE(me);
+  n[0] = AIRBORNE(me) ? n[0] + 1 : 0;
+  if (between(was, 344, 348) && s == S_LANDING) GOOD("%s", T("FLOAT CANCEL: no landing lag", "FLOAT CANCEL: caes sin retardo"));
+  else if (between(was, S_AERIAL, S_AERIAL_END) && between(s, S_LANDING, S_AERIAL_LANDING_END)) BAD("%s", T("Attack BEFORE you let go of the float", "Ataca ANTES de soltar el float"));
+  else if (between(was, 341, 343) && s == S_LANDING) SAY(GOLD, "%s", T("Attack while you float", "Ataca mientras flotas"));
+}
+
+static void djc_after(void) {  // n0: frames since the second jump, n1: when the aerial started
+  int s = STATE(me);
+  if (between(s, S_JUMP + 2, S_JUMP + 3) && !between(was, S_JUMP + 2, S_JUMP + 3)) n[0] = 1, n[1] = 0;
+  else if (n[0]) n[0]++;
+  if (!n[0]) return;
+  if (!n[1] && between(s, S_AERIAL, S_AERIAL_END)) n[1] = n[0] - 1;
+  if (!AIRBORNE(me)) {
+    if (!n[1]) SAY(GOLD, "%s", T("Attack as soon as you jump again", "Ataca nada mas saltar otra vez"));
+    else if (n[1] <= 6) GOOD(T("CANCELLED on frame %d, landed on %d", "CANCELADO en el fotog. %d, caes en el %d"), n[1], score.frames = n[0] - 1);
+    else BAD(T("LATE: attacked on frame %d. Limit 6", "TARDE: atacas en el fotog. %d. Maximo 6"), score.frames = n[1]);
+    n[0] = 0;
+  }
+}
+
+enum { JAB3 = 46, RAPID = 47 };
+static void close_to(void) { face_off(14, 0); }
+static void gentleman_after(void) {  // n0: in the third jab
+  int s = STATE(me);
+  // The rapid jab comes out if A went up or down four times; while a hit freezes you it does not count
+  if (entered(RAPID)) BAD(T("RAPID JAB: %d ups and downs of A. Limit 3", "RAFAGA: %d cambios de A. Maximo 3"), score.frames = AT(me, 0x1A54, int)), n[0] = 0, restart_in = 90;
+  else if (s == JAB3) n[0] = 1;
+  else if (n[0]) GOOD("%s", "GENTLEMAN"), n[0] = 0, restart_in = 60;
+}
+
+enum { LASER_HEIGHT = 5 };  // measured in the game against Fox
+static void laser_after(void) {  // n0: shots in this jump, n1: animation frame, n2: height of the last one, n3: in the air, n4: short hop
+  int s = STATE(me), fox = character == FOX, frame = (int)ANIMATION(me), fires = fox ? 5 : 8;
+  if (was == S_JUMPSQUAT && s != S_JUMPSQUAT) forget(), n[3] = 1, n[4] = AT(me, 0x2340, int);
+  if (!n[3]) return;
+  if (s == 345 && was == 345 && n[1] < fires && frame >= fires) n[0]++, n[2] = (int)POS(me).y;
+  n[1] = frame;
+  if (AIRBORNE(me)) return;
+  n[3] = 0;
+  if (!n[0]) SAY(GOLD, "%s", T("No laser came out: shoot sooner", "No ha salido el laser: dispara antes"));
+  else if (!n[4]) BAD("%s", T("FULL HOP: let go of jump sooner", "SALTO LARGO: suelta antes el salto"));
+  else if (fox && n[0] < 2) BAD("%s", T("ONE LASER: shoot as soon as you jump", "UN LASER: dispara nada mas saltar"));
+  else if (fox) GOOD("%s", T("DOUBLE LASER", "LASER DOBLE"));
+  else if (n[2] <= LASER_HEIGHT) GOOD(T("LOW LASER, at height %d", "LASER BAJO, a %d de altura"), score.frames = n[2]);
+  else BAD(T("TOO HIGH: %d. It goes over them above %d", "MUY ALTO: %d. Con mas de %d pasa por encima"), score.frames = n[2], LASER_HEIGHT);
+}
+
+enum { MISSILE_FIRES = 15 };
+static void missile_after(void) {  // n0: frames in the missile
+  int s = STATE(me);
+  if (between(s, 351, 352)) {
+    n[0]++;
+    return;
+  }
+  if (!n[0]) return;
+  int late = n[0] - MISSILE_FIRES;
+  if (s != S_LANDING) SAY(GOLD, "%s", T("Fire it closer to the ground", "Disparalo mas cerca del suelo"));
+  else if (late < 0) BAD(T("TOO SOON: landed %d frames before it fired", "PRONTO: caes %d fotogramas antes de salir"), score.frames = -late);
+  else if (late <= 8) GOOD(T("CANCELLED: landed %d frames after firing", "CANCELADO: caes %d fotog. tras disparar"), score.frames = late);
+  else BAD(T("LATE: landed %d frames after firing", "TARDE: caes %d fotogramas tras disparar"), score.frames = late);
+  n[0] = 0;
+}
+
+static char *nana(void) {
+  char *gobj = Player_GetEntityAtIndex(0, 1);
+  return gobj ? AT(gobj, 0x2C, char *) : 0;
+}
+static int acting(int s) { return between(s, 44, 69) || between(s, S_GRAB, S_GRAB + 10) || s > 340; }
+static void desync_after(void) {  // n0: frames doing different things, n1: already said
+  char *other = nana();
+  if (!other) return;
+  int a = STATE(me), b = STATE(other);
+  if (acting(a) && acting(b) && a != b) {
+    if (++n[0] == 10) GOOD("%s", T("DESYNCED: each one does its own thing", "DESINCRONIZADOS: cada uno a lo suyo"));
+  } else if (!acting(a) && !acting(b)) n[0] = 0;
+}
+
+static void wobble_reset(void) { face_off(16, 40); }
+static void wobble_before(void) {  // it tries to get out
+  if (between(STATE(foe), S_GRABBED, S_GRABBED_END) && clock % 12 < 6) hold(0, clock % 24 < 12 ? 1 : -1, 0);
+}
+static void wobble_after(void) {  // n0: hits while it is held, n1: percent, n2: frames since it was held
+  int percent = (int)PERCENT(foe), held = between(STATE(foe), S_GRABBED, S_GRABBED_END);
+  if (held && percent > n[1]) SAY(GOLD, T("%d of 10 hits", "%d de 10 golpes"), ++n[0]);
+  n[1] = percent;
+  if (n[0] >= 10) GOOD("%s", T("WOBBLE: it cannot get out", "WOBBLE: ya no puede salir")), n[0] = 0, restart_in = 40;
+  else if (!held && n[0] && !restart_in) BAD(T("IT GOT OUT after %d hits", "SE HA SOLTADO tras %d golpes"), score.frames = n[0]), n[0] = 0, restart_in = 60;
+}
+
 #define BOTH(x) {x, x}
+#define CHAIN(who, en, es, first, then, least, rival, name, ...) \
+  {{en, es}, {"Against " name ". It must not get free", "Contra " name ". Que no quede libre"}, rival, -1, 0, chain_reset, combo_before, chain_after, {}, who + 1, first, then, least, {__VA_ARGS__}}
+#define SWEET(who, en, es, help, ayuda, then, least) \
+  {{en, es}, {help, ayuda}, -1, -1, 0, chain_reset, 0, chain_after, {}, who + 1, ANY, then, least, {0, 40, 80, 120}}
+#define PUNISH(who, en, es, then) \
+  {{en, es}, {"Block Fox, then punish him at once", "Cubrete de Fox y castigalo enseguida"}, FOX, FD, 0, next_to, smash_before, punish_after, {}, who + 1, ANY, then, 0, {}}
 static const Drill DRILLS[] = {
   {BOTH("L-cancel"), {"Do an aerial, press L, R or Z to land", "Haz un aereo y pulsa L, R o Z al caer"}, -1, -1, 0, middle, 0, lcancel_after},
   {{"Short hop", "Salto corto"}, {"Jump and let go at once", "Salta y suelta enseguida"}, -1, -1, 0, middle, 0, shorthop_after},
@@ -643,5 +798,68 @@ static const Drill DRILLS[] = {
   {{"AI: edgeguard", "IA: edgeguard"}, {"Do not let the AI come back", "No dejes volver a la IA"}, -1, -1, 1, edgeguard_reset, edgeguard_before, edgeguard_after},
   {{"AI: recover", "IA: volver al escenario"}, {"Get back on the stage", "Vuelve al escenario"}, -1, -1, 1, recover_reset, 0, recover_after},
   {{"AI: first hit", "IA: primer golpe"}, {"Win the first hit", "Gana el primer golpe"}, -1, -1, 1, neutral_reset, 0, neutral_after},
-  {{"AI: landing", "IA: aterrizar"}, {"Land without being hit", "Cae sin que te den"}, -1, -1, 1, juggle_reset, 0, juggle_after}};
+  {{"AI: landing", "IA: aterrizar"}, {"Land without being hit", "Cae sin que te den"}, -1, -1, 1, juggle_reset, 0, juggle_after},
+  // One character's
+  CHAIN(FOX, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 13, MARTH, "Marth", 40, 60, 80, 100),
+  CHAIN(FOX, "Waveshine > up smash", "Waveshine > up smash", DOWN_B, USMASH, 15, MARTH, "Marth", 20, 50, 80, 110),
+  CHAIN(FOX, "Drill > shine", "Dair > shine", DAIR, DOWN_B, 0, FOX, "Fox", 0, 20, 40, 60),
+  {{"Double laser", "Laser doble"}, {"Two lasers in one short hop", "Dos laseres en un salto corto"}, -1, -1, 0, far_apart, 0, laser_after, .who = FOX + 1},
+  CHAIN(FALCO, "Pillar: dair > shine", "Pilar: dair > shine", DAIR, DOWN_B, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(FALCO, "Pillar: shine > dair", "Pilar: shine > dair", DOWN_B, DAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  {{"Short hop laser", "Laser en salto corto"}, {"Short hop, laser, and land", "Salto corto, laser y al suelo"}, -1, -1, 0, far_apart, 0, laser_after, .who = FALCO + 1},
+  CHAIN(MARTH, "Chain grab", "Chain grab", UTHROW, GRAB, 0, FOX, "Fox", 0, 10, 20, 30),
+  CHAIN(MARTH, "Ken combo: fair > dair", "Ken combo: fair > dair", FAIR, DAIR, 0, FOX, "Fox", 20, 40, 60, 80),
+  SWEET(MARTH, "Tipper", "Tipper", "Hit with the very tip of the f-smash", "Dale con la punta del f-smash", FSMASH, 20),
+  CHAIN(SHEIK, "Chain grab", "Chain grab", DTHROW, GRAB, 0, MARTH, "Marth", 0, 20, 40, 60),
+  CHAIN(SHEIK, "F-tilt > fair", "F-tilt > fair", FTILT, FAIR, 0, FOX, "Fox", 20, 40, 60, 80),
+  CHAIN(SHEIK, "Down throw > fair", "Lanzar abajo > fair", DTHROW, FAIR, 0, MARTH, "Marth", 40, 60, 80, 100),
+  CHAIN(PUFF, "Up throw > Rest", "Lanzar arriba > Rest", UTHROW, DOWN_B, 20, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(PUFF, "Up air > Rest", "Up air > Rest", UAIR, DOWN_B, 20, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(PUFF, "Wall of Pain: bair > bair", "Wall of Pain: bair > bair", BAIR, BAIR, 0, MARTH, "Marth", 20, 40, 60, 80),
+  {{"Float cancel", "Float cancel"}, {"Float low, attack, then let go", "Flota bajo, ataca y luego suelta"}, -1, -1, 0, middle, 0, floatcancel_after, .who = PEACH + 1},
+  CHAIN(PEACH, "Dash attack > nair", "Dash attack > nair", DASH, NAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(PEACH, "Down throw > up air", "Lanzar abajo > up air", DTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(FALCON, "Up air > knee", "Up air > rodillazo", UAIR, FAIR, 18, FOX, "Fox", 20, 40, 60, 80),
+  SWEET(FALCON, "Knee", "Rodillazo", "Hit with the strong part of the fair", "Dale con la parte fuerte del fair", FAIR, 18),
+  {{"Gentleman", "Gentleman"}, {"Three jabs on him, each A held longer", "Tres jabs al rival, manteniendo mas la A"}, -1, -1, 0, close_to, 0, gentleman_after, .who = FALCON + 1},
+  {{"Desync", "Desync"}, {"Make each climber do its own thing", "Que cada uno haga una cosa distinta"}, -1, -1, 0, middle, 0, desync_after, .who = CLIMBERS + 1},
+  {{"Wobbling", "Wobbling"}, {"Grab, then hit in rhythm with both", "Agarra y golpea a ritmo con los dos"}, -1, -1, 0, wobble_reset, wobble_before, wobble_after, .who = CLIMBERS + 1},
+  CHAIN(PIKACHU, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(PIKACHU, "Up throw > up smash", "Lanzar arriba > up smash", UTHROW, USMASH, 0, FOX, "Fox", 0, 20, 40, 60),
+  {{"Double jump cancel", "Cancelar doble salto"}, {"Jump twice and attack at once", "Salta dos veces y ataca enseguida"}, -1, -1, 0, middle, 0, djc_after, .who = YOSHI + 1},
+  CHAIN(YOSHI, "Up tilt > up air", "Up tilt > up air", UTILT, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  PUNISH(SAMUS, "Up B out of shield", "B arriba desde el escudo", UP_B),
+  {{"Missile cancel", "Cancelar misil"}, {"Side B in the air just before landing", "B lateral en el aire casi al caer"}, -1, -1, 0, far_apart, 0, missile_after, .who = SAMUS + 1},
+  CHAIN(SAMUS, "Down throw > up air", "Lanzar abajo > up air", DTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(LUIGI, "Down throw > strong up B", "Lanzar abajo > B arriba", DTHROW, UP_B, 20, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(LUIGI, "Down throw > dair", "Lanzar abajo > dair", DTHROW, DAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(DOC, "Down throw > fair", "Lanzar abajo > fair", DTHROW, FAIR, 0, MARTH, "Marth", 0, 20, 40, 60),
+  CHAIN(DOC, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(GANON, "Down throw > up air", "Lanzar abajo > up air", DTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(GANON, "Down throw > fair", "Lanzar abajo > fair", DTHROW, FAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(MARIO, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(MARIO, "Down throw > up air", "Lanzar abajo > up air", DTHROW, UAIR, 0, MARTH, "Marth", 0, 20, 40, 60),
+  CHAIN(DK, "Cargo up throw > up air", "Cargar y lanzar > up air", CARGO_UP, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(DK, "Up tilt > bair", "Up tilt > bair", UTILT, BAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  PUNISH(LINK, "Up B out of shield", "B arriba desde el escudo", UP_B),
+  CHAIN(LINK, "Up throw > up tilt", "Lanzar arriba > up tilt", UTHROW, UTILT, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(YLINK, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(YLINK, "Up tilt > nair", "Up tilt > nair", UTILT, NAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  {{"Double jump cancel", "Cancelar doble salto"}, {"Jump twice and attack at once", "Salta dos veces y ataca enseguida"}, -1, -1, 0, middle, 0, djc_after, .who = NESS + 1},
+  CHAIN(NESS, "Down throw > fair", "Lanzar abajo > fair", DTHROW, FAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  PUNISH(BOWSER, "Fortress out of shield", "B arriba desde el escudo", UP_B),
+  CHAIN(BOWSER, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(KIRBY, "Up tilt > up tilt", "Up tilt > up tilt", UTILT, UTILT, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(KIRBY, "Up tilt > bair", "Up tilt > bair", UTILT, BAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  {{"Double jump cancel", "Cancelar doble salto"}, {"Jump twice and attack at once", "Salta dos veces y ataca enseguida"}, -1, -1, 0, middle, 0, djc_after, .who = MEWTWO + 1},
+  CHAIN(MEWTWO, "Down throw > up tilt", "Lanzar abajo > up tilt", DTHROW, UTILT, 0, FOX, "Fox", 0, 20, 40, 60),
+  SWEET(ZELDA, "Lightning kick", "Patada relampago", "Hit with the tip of the foot (fair)", "Dale con la punta del pie (fair)", FAIR, 20),
+  PUNISH(ZELDA, "Up smash out of shield", "Up smash desde el escudo", USMASH),
+  CHAIN(ZELDA, "Down throw > fair", "Lanzar abajo > fair", DTHROW, FAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(PICHU, "Up throw > up air", "Lanzar arriba > up air", UTHROW, UAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(PICHU, "Up throw > nair", "Lanzar arriba > nair", UTHROW, NAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(GAW, "Up throw > nair", "Lanzar arriba > nair", UTHROW, NAIR, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(GAW, "Down throw > up tilt", "Lanzar abajo > up tilt", DTHROW, UTILT, 0, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(ROY, "Down tilt > f-smash", "Down tilt > f-smash", DTILT, FSMASH, 18, FOX, "Fox", 0, 20, 40, 60),
+  CHAIN(ROY, "Chain grab", "Chain grab", UTHROW, GRAB, 0, FOX, "Fox", 0, 10, 20, 30)};
 _Static_assert(COUNT(DRILLS) <= DRILLS_MAX, "mail.best is too short");

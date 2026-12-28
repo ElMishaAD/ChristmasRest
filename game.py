@@ -33,7 +33,7 @@ import clips
 import coach
 import melee_iso
 
-LINES, WIDTH, DRILLS = 12, 46, 40  # like christmasrest.c
+LINES, WIDTH, DRILLS = 12, 46, 100  # like christmasrest.c
 MODELS, LOAD, COACH, CLIPS = 1, 2, 3, 4
 DONE, WORKING, FAILED = 0, 1, 2
 HUMAN, AI = 1, 2  # ports
