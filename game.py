@@ -133,6 +133,16 @@ def label(model, player):
   return t('like ', 'como ') + player if player else model.name
 
 
+def listed(found, everything):
+  """(text, AI) of each row of the list. The one in brackets, without AI, changes between the short list and the whole one."""
+  names = dict(easy=t('Easy', 'Facil'), medium=t('Medium', 'Medio'), hard=t('Hard', 'Dificil'), impossible=t('Impossible', 'Imposible'))
+  named = [(label(x[0], x[3]), x) for x in found]
+  if everything:
+    return [(t('(See fewer AIs)', '(Ver menos IAs)'), None), *named]
+  return [*((names[level], x) for level, x in ai.levels(found).items()), (t(f'(See all {len(found)} AIs)', f'(Ver las {len(found)} IAs)'), None),
+          *(row for row in named if row[1][3])]
+
+
 def key(model, player):
   return f'{model.sha256}:{player}' if player else model.sha256
 
@@ -350,16 +360,20 @@ class Game:
     finally:
       self.index = True
 
-  def list_models(self, mine, theirs, first, port):
+  def list_models(self, mine, theirs, item, port):
     self.finish()
-    found = self.found(mine, theirs)
-    rows = []
-    for m, rating, knows, player in found[first:first + 10]:
+    found, first = self.found(mine, theirs), item & 0xFFFF
+    shown, rows = listed(found, item >> 16), []
+    for name, entry in shown[first:first + 10]:
+      if not entry:
+        rows.append(name)
+        continue
+      m, rating, knows, player = entry
       won, lost = self.progress['games'].get(key(m, player), (0, 0))
       status = t('ready', 'lista') if models.downloaded_path(m) else f'{m.size / 1e6:.0f}MB'
-      rows.append(f"{'+' if knows else ' '}{label(m, player)[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
+      rows.append(f"{'+' if knows else ' '}{name[:23]:<23}{'-' if rating is None else rating:>5} {f'{won}-{lost}':>5} {status}")
     self.mail.rows(rows)
-    self.mail['total'] = len(found)
+    self.mail['total'] = len(shown)
     if self.slow:
       self.mail.say(t('The AI is too slow on this PC', 'La IA va demasiado lenta en este PC'))
       self.slow = None
@@ -371,7 +385,7 @@ class Game:
   def load(self, mine, theirs, item, port):
     found = self.found(mine, theirs)
     if item >= 0:
-      model, rating, _, player = found[item]
+      model, rating, _, player = listed(found, item >> 16)[item & 0xFFFF][1]
     else:  # an exercise: the last one you chose, or the best you have, or the best there is
       rating = None  # it does not count for your ELO
       ready = [x for x in found if models.downloaded_path(x[0])]

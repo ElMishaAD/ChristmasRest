@@ -8,6 +8,8 @@ Your own Melee, with a new menu inside the game: **play against strong AIs, trai
 
 - **AI Training**: 261 published AIs for 19 characters, from beginner to far above most people, with their level (ELO) and your wins and losses
   against each one. Each AI is downloaded the first time you choose it (20 to 200 MB).
+  - The list starts with an **easy, a medium, a hard and an impossible** one, trained against your character when there is one. We chose the limits, by ELO,
+    and some characters lack a level. The last one of a character without a strong AI is Faynt, which has no ELO. "See all" shows the rest.
   - **Like a player**: AIs that learned under the name of 23 known players, such as Zain, Cody, Jmook, aMSa or Trif.
   - **Faynt** plays all 26 characters, including Bowser, Kirby, Mewtwo, Zelda, Pichu, Game and Watch and Roy, which have no other AI.
     It reacts instantly, which no person can. There are five of them, from one that learned only from ranked games to one that then trained
@@ -57,6 +59,9 @@ open `ChristmasRest.exe` instead, or turn on the helper.
 in the background (about 21 MB of memory). When you open ChristmasRest from Slippi's list, it closes that window and opens the game again with the
 program connected. It never looks inside Dolphin: it only asks Windows which program has the ChristmasRest ISO open, so other games are left alone.
 Turn it off before you move or delete the ChristmasRest folder.
+
+**To update:** extract the new version in a new folder and open it once. Your records and settings stay, the helper changes to the new one by itself, and
+then you can delete the old folder.
 
 **Never use bots in Slippi Ranked or Unranked.** Games here are local only: they run in a temporary copy of Dolphin without your Slippi login.
 Your ISO, your Slippi settings and your replays are never changed. The program only adds `GALE01r3.ini` to Slippi's `User/GameSettings` folder: it is
@@ -122,6 +127,9 @@ Tu propio Melee con un menú nuevo dentro del juego: **juega contra IAs muy fuer
 
 - **AI Training**: 261 IAs publicadas para 19 personajes, de principiante a muy por encima de casi cualquiera, con su nivel (ELO) y tus victorias y
   derrotas contra cada una. Cada IA se descarga la primera vez que la eliges (de 20 a 200 MB).
+  - La lista empieza por una **fácil, una media, una difícil y una imposible**, entrenadas contra tu personaje cuando las hay. Los límites los hemos
+    puesto nosotros según el ELO, y a algunos personajes les falta algún nivel. Si un personaje no tiene una IA muy fuerte, la última es Faynt, que no
+    tiene ELO. El resto está en "Ver las N IAs".
   - **Como un jugador**: IAs que aprendieron con el nombre de 23 jugadores conocidos, como Zain, Cody, Jmook, aMSa o Trif. No hemos medido cuánto se
     parecen a ellos, y ninguno tiene relación con este programa. Quien pidió no estar en ninguna IA, como Hungrybox o Mang0, no está ni estará.
   - **Faynt** juega con los 26 personajes, también con Bowser, Kirby, Mewtwo, Zelda, Pichu, Game and Watch y Roy, que no tienen otra IA.
@@ -169,6 +177,9 @@ el programa: en ese caso abre `ChristmasRest.exe` o activa el ayudante.
 y espera en segundo plano (unos 21 MB de memoria). Cuando abres ChristmasRest desde la lista de Slippi, cierra esa ventana y vuelve a abrir el juego con
 el programa conectado. Nunca mira dentro de Dolphin: solo pregunta a Windows qué programa tiene abierta la ISO de ChristmasRest, así que no toca otros
 juegos. Desactívalo antes de mover o borrar la carpeta de ChristmasRest.
+
+**Para actualizar:** extrae la versión nueva en una carpeta nueva y ábrela una vez. Tus récords y ajustes se quedan, el ayudante pasa solo a la nueva y
+después puedes borrar la carpeta vieja.
 
 **Nunca uses bots en Ranked ni Unranked de Slippi.** Aquí las partidas son solo locales, en una copia temporal de Dolphin sin tu cuenta de Slippi.
 No cambia tu ISO, ni tu configuración de Slippi, ni tus replays. Solo añade `GALE01r3.ini` a la carpeta `User/GameSettings` de Slippi: es el nombre

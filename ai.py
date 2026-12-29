@@ -96,6 +96,21 @@ def opponents(mine, theirs, refresh=True):
   return styles + found
 
 
+LEVELS = (('easy', 0, 0), ('medium', 1200, 1550), ('hard', 1900, 2250), ('impossible', 2600, 9999))  # lowest and ideal ELO of each, our choice
+
+
+def levels(found):
+  """{difficulty: one of the AIs that `opponents` found}, better one trained against your character. A character may lack some."""
+  chosen = {}
+  for name, low, ideal in LEVELS:
+    high = min((l for _, l, _ in LEVELS if l > low), default=math.inf)
+    able = [x for x in found if x[3] is None and x[1] is not None and low <= x[1] < high]
+    if able:
+      chosen[name] = min(able, key=lambda x: (not x[2], abs(x[1] - ideal)))
+  # Without a strong one it is Faynt, which reacts instantly; nobody has published its ELO
+  return chosen if 'impossible' in chosen else chosen | {'impossible': next(x for x in found if x[0] is FAYNT)}
+
+
 def elo(results):
   """(ELO, lowest, highest) that explain these [rating of the AI, 1 if you won it or 0], with 95% confidence. Without a win there is no
   lowest, and without a loss no highest: then that end is the one of SCALE."""

@@ -157,6 +157,11 @@ with tempfile.TemporaryDirectory() as folder:
   assert g.next_agent[1] == ('strong', None)  # an exercise does not count for your ELO
   g.load('FOX', 'FOX', 2, 3)
   assert g.next_agent[1] == ('best', 3000) and built.pop()
+  # The whole list starts with the row that goes back to the short one
+  assert [name for name, x in game.listed(rows, 0) if x] == ['Easy', 'Hard', 'Impossible']
+  assert [x for _, x in game.listed(rows, 1)] == [None, *rows] and all(game.listed(rows, n)[at][0][0] == '(' for n, at in ((0, 3), (1, 0)))
+  g.load('FOX', 'FOX', 1 << 16 | 2, 3)
+  assert g.next_agent[1] == ('strong', 2000) and built.pop()
   have -= {'weak', 'strong'}
   g.progress['model'] = {}
   g.load('FOX', 'FOX', -1, 3)

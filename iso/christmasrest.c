@@ -101,6 +101,8 @@ static void ask(int what, int item) {
   mail.state = WORKING;
   mail.ask_id = mail.ask_id + 1;
 }
+static int whole;  // show every AI, or only one for each difficulty and the ones that play like somebody
+static void ask_models(int first) { ask(ASK_MODELS, whole << 16 | first); }
 static int answered(void) { return mail.answer_id == mail.ask_id; }
 
 // Menu
@@ -168,6 +170,11 @@ static void draw_plan(void) {
   }
 }
 
+static void draw_missing(int y) {
+  PRINT(RED, 2, y, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
+  PRINT(GREY, 2, y + 2, "%s", T("In its window you can make it open by itself", "En su ventana puedes hacer que se abra solo"));
+}
+
 static void draw_menu(void) {
   if (!text) return;
   DevText_Erase(text);
@@ -197,7 +204,7 @@ static void draw_menu(void) {
     row(3, cursor == 1, T("AI", "IA"), CHARACTERS[rival].name, 1);
     row(4, cursor == 2, T("Stage", "Escenario"), STAGES[stage].name, 1);
     PRINT(GREY, 2, 6, "%s", T("  Easiest first           ELO   W-L", "  De facil a dificil      ELO   G-P"));
-    if (!was_open) PRINT(RED, 2, 8, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
+    if (!was_open) draw_missing(8);
     else if (answered() || loading) {
       for (int i = 0; i < 10 && top + i < mail.total; i++) {
         int here = cursor == 3 + top + i;
@@ -226,7 +233,7 @@ static void draw_menu(void) {
     }
   } else {
     row(2, cursor == 0, T("Games", "Partidas"), SOURCES[source][!!mail.spanish], 1);
-    if (!was_open) PRINT(RED, 2, 4, "%s", T("Open ChristmasRest on your PC", "Abre ChristmasRest en tu PC"));
+    if (!was_open) draw_missing(4);
     else if (source == PLAN) {
       if (loading || (answered() && (mail.ask == ASK_LOAD || mail.state == DONE))) draw_plan();
     } else if (source == VIDEO) {
@@ -256,7 +263,7 @@ static void open_page(int next) {
   cursor = spot[page];
   top = 0;
   mail.line[0] = 0;
-  if (page == MODELS) cursor = cursor > 2 ? 3 : cursor, ask(ASK_MODELS, 0);
+  if (page == MODELS) cursor = cursor > 2 ? 3 : cursor, ask_models(0);
   if (page == TRAINING && cursor > 13) top = cursor - 13;
   if (page == COACH) cursor = pick = source = 0, ask(ASK_COACH, 0);
 }
@@ -266,7 +273,7 @@ static void menu_enter(void *unused) {
   mail.ask = ASK_NOTHING;
   find_theme();
   panel(56, 60, 48, 20);
-  if (page == MODELS) ask(ASK_MODELS, top);
+  if (page == MODELS) ask_models(top);
   if (page == COACH) ask(ASK_COACH, source << 16);
   draw_menu();
 }
@@ -295,7 +302,8 @@ static void menu_frame(void) {
   if (++clock % 6 == 0 && page == MAIN && THEMES[theme].flakes[0]) changed = 1;
   if (open && !was_open) {
     was_open = 1;
-    if (page == MODELS || page == COACH) ask(page == MODELS ? ASK_MODELS : ASK_COACH, page == COACH ? source << 16 : 0);
+    if (page == MODELS) ask_models(top);
+    if (page == COACH) ask(ASK_COACH, source << 16);
   }
   was_open = open;
   char sum = 0;  // the program changed its message
@@ -307,7 +315,7 @@ static void menu_frame(void) {
   int move = !!(p & (DOWN | STICK_DOWN)) - !!(p & (UP | STICK_UP));
   int side = !!(p & (RIGHT | STICK_RIGHT)) - !!(p & (LEFT | STICK_LEFT));
   if (loading) {
-    if (p & BTN_B) loading = 0, mail.ask = ASK_NOTHING, ask(page == COACH ? ASK_COACH : ASK_MODELS, page == COACH ? source << 16 : top), lbAudioAx_80024030(0);
+    if (p & BTN_B) loading = 0, mail.ask = ASK_NOTHING, page == COACH ? ask(ASK_COACH, source << 16) : ask_models(top), lbAudioAx_80024030(0);
     else if (!open) loading = 0;
     else if (answered() && mail.state == DONE) leave(loading), loading = 0;
     else if (answered() && mail.state == FAILED) loading = 0;
@@ -358,15 +366,19 @@ static void menu_frame(void) {
     int *who = cursor == 0 ? &character : cursor == 1 ? &rival : 0;
     if (who) *who = (*who + side + COUNT(CHARACTERS)) % COUNT(CHARACTERS), mail.character = character, mail.rival = rival, mail.line[0] = 0;
     if (cursor == 2) stage = (stage + side + COUNT(STAGES)) % COUNT(STAGES);
-    if (page == MODELS && who) top = models = 0, ask(ASK_MODELS, 0);
+    if (page == MODELS && who) top = models = 0, ask_models(0);
   }
-  if (page == MODELS && top != first) ask(ASK_MODELS, top);
+  if (page == MODELS && top != first) ask_models(top);
   if (p & (BTN_A | BTN_START)) {
     if (page == MAIN) {
       if (cursor < 3) lbAudioAx_80024030(1), open_page(1 + cursor);
       else leave(cursor == 3 ? START_VERSUS : START_MELEE);
     } else if (cursor > 2 && page == MODELS) {
-      if (open && answered() && mail.state == DONE) lbAudioAx_80024030(1), ask(ASK_LOAD, cursor - 3), loading = START_AI;
+      if (open && answered() && mail.state == DONE) {
+        lbAudioAx_80024030(1);
+        if (mail.rows[cursor - 3 - top][0] == '(') whole = !whole, cursor = 3, top = 0, ask_models(0);
+        else ask(ASK_LOAD, whole << 16 | (cursor - 3)), loading = START_AI;
+      }
     } else if (cursor > 2) {
       start_drill(nth(cursor - 3), open);
     }

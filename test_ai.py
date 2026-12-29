@@ -54,6 +54,15 @@ with tempfile.TemporaryDirectory() as folder:
   assert names('FOX') == [ai.REYN.name] * len(ai.ORDERS) + ['super-gm', *FAYNTS, 'gm', ai.FAYNT.name] and names('NESS') == [*FAYNTS, 'ness', ai.FAYNT.name]
   assert all(len(m.sha256) == 64 and m.url.endswith(f'/{m.name}.onnx') for m in [*ai.FRISSON, ai.REYN])
 
+  # Difficulties: by ELO, better one trained against yours; a missing one is left out, but there is always an impossible one
+  def ladder(**elos):
+    saved.write_text(json.dumps({'models': [{'sha256': name, 'ratings': {'FOX': elo}} for name, elo in elos.items()]}))
+    entries[:] = [models.ModelInfo(name, '', name, 1, 1, 1, 'RL', ['FOX'], ['MARIO'] if name.startswith('mine') else [], 21) for name in elos]
+    return {level: x[0].name for level, x in ai.levels(ai.opponents('MARIO', 'FOX')).items()}
+  assert ladder(a=700, b=1100, c=1300, d=1500, e=2300, f=2700, g=3300) == dict(easy='a', medium='d', hard='e', impossible='g')
+  assert ladder(a=1500, mine=1850, b=3300, mine2=2700) == dict(medium='mine', impossible='mine2')
+  assert ladder(a=2300) == dict(hard='a', impossible=ai.FAYNT.name)
+
   # A player: one line, first, with the best model against yours. Those who asked to be left out never appear
   zain = [name for name in ai.PLAYERS['Zain'] if name not in ai.PLAYERS['Kodorin']][:2]
   entries[:] = [published(zain[0], ['MARTH']), models.ModelInfo(zain[1], '', zain[1], 1, 1, 1, 'RL', ['MARTH'], ['MARIO'], 21)]
